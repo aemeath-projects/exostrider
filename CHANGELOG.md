@@ -2,6 +2,17 @@
 
 所有版本变更记录
 
+## [1.1.11](https://github.com/aemeath-projects/exostrider/compare/v1.1.10...v1.1.11) (2026-07-24)
+
+### 新功能
+
+* **echo:** echoDirConfig 新增 include 白名单 glob 过滤 ([d09a098](https://github.com/aemeath-projects/exostrider/commit/d09a09899af5296feb69c3720c5040ef72f420dc))
+* **logger:** 新增 AsyncLocalStorage trace context 基础设施 ([99a9f2e](https://github.com/aemeath-projects/exostrider/commit/99a9f2ee70a6774527070d6f2d6e5aa99be3d957))
+* **logger:** createLogger 接入 mixin 自动附加 traceId ([71f7309](https://github.com/aemeath-projects/exostrider/commit/71f73096ba982ad1f01c4f240a060f4fd3a7266a))
+
+### 文档
+
+* **core:** 补充各模块 JSDoc 文档注释 ([17dbab2](https://github.com/aemeath-projects/exostrider/commit/17dbab29ebcbf5a0af3ff0e45c2e40f72b75073f))
 ## [1.1.10](https://github.com/aemeath-projects/exostrider/compare/v1.1.9...v1.1.10) (2026-07-17)
 
 

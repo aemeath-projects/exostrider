@@ -61,7 +61,7 @@ export class EchoLoader {
     const rawConfig = this._config.echoes[type]
     if (!rawConfig) return []
 
-    const { dir, exclude = [] } = normalizeEchoDirConfig(rawConfig)
+    const { dir, include, exclude = [] } = normalizeEchoDirConfig(rawConfig)
     // 当 dir 是绝对路径时 path.resolve 不变；相对路径则相对 baseDir 解析
     const absDir = path.isAbsolute(dir) ? dir : path.resolve(this._baseDir, dir)
 
@@ -80,6 +80,11 @@ export class EchoLoader {
 
     for (const filePath of files) {
       const relPath = path.relative(absDir, filePath).replace(/\\/g, '/')
+
+      // 应用白名单规则（include 非 undefined 时，relPath 必须匹配至少一个 glob）
+      if (include !== undefined && !include.some((pattern) => minimatch(relPath, pattern))) {
+        continue
+      }
 
       // 应用排除规则
       if (exclude.some((pattern) => minimatch(relPath, pattern))) continue

@@ -2,9 +2,11 @@
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-/** Echo 目录配置，支持排除 glob 模式。 */
+/** Echo 目录配置，支持白名单/黑名单 glob 模式。 */
 export interface EchoDirConfig {
   readonly dir: string
+  /** 白名单 glob（相对 dir 根、正斜杠路径）。缺省时不过滤（向后兼容）；空数组等价于全部排除。 */
+  readonly include?: readonly string[]
   readonly exclude?: readonly string[]
 }
 

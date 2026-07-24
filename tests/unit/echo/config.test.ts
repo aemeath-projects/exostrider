@@ -44,6 +44,26 @@ describe('normalizeEchoDirConfig', () => {
     const result = normalizeEchoDirConfig('src/apis')
     expect(result).not.toHaveProperty('exclude')
   })
+
+  it('对象原样返回（含 include）', () => {
+    const input = { dir: 'src/domains', include: ['*/index.ts'] }
+    const result = normalizeEchoDirConfig(input)
+    expect(result).toBe(input)
+    expect(result.include).toEqual(['*/index.ts'])
+  })
+
+  it('对象原样返回（含 include 和 exclude）', () => {
+    const input = { dir: 'src/domains', include: ['*/index.ts'], exclude: ['**/*.test.ts'] }
+    const result = normalizeEchoDirConfig(input)
+    expect(result).toBe(input)
+    expect(result.include).toEqual(['*/index.ts'])
+    expect(result.exclude).toEqual(['**/*.test.ts'])
+  })
+
+  it('字符串转换不携带 include 字段', () => {
+    const result = normalizeEchoDirConfig('src/apis')
+    expect(result).not.toHaveProperty('include')
+  })
 })
 
 describe('loadEchoConfig', () => {

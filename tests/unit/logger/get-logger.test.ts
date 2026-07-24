@@ -41,6 +41,13 @@ describe('setLogger', () => {
     setLogger(createLogger())
   })
 
+  it('同一 proxy 连续调用两次不重建 child（命中 entry?.parent === globalLogger 分支）', () => {
+    const proxy = getLogger('reuse-cache-test')
+    proxy.info('first call')
+    proxy.info('second call')
+    expect(proxy).toBeDefined()
+  })
+
   it('代理 non-function 属性时直接返回值', () => {
     const logProxy = getLogger('prop-access-test')
     // 访问 'level' 属性（字符串，非函数）

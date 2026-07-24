@@ -234,4 +234,57 @@ describe('EchoLoader', () => {
       readdirSpy.mockRestore()
     }
   })
+
+  it('相对路径 dir 被正确解析为绝对路径', async () => {
+    const tmpDir = await createTmpDir()
+    const relDir = path.basename(tmpDir)
+    await fs.writeFile(path.join(tmpDir, 'module.js'), 'export const x = 1;\n')
+
+    const config: EchoConfig = { echoes: { handler: { dir: relDir } } }
+    const loader = new EchoLoader(config, path.dirname(tmpDir))
+    const result = await loader.discoverByType('handler')
+
+    expect(result).toHaveLength(1)
+    expect(result[0].name).toBe('module')
+  })
+
+  it('.d.ts 文件被自动排除', async () => {
+    const tmpDir = await createTmpDir()
+    await fs.writeFile(path.join(tmpDir, 'types.d.ts'), 'export type X = number;\n')
+    await fs.writeFile(path.join(tmpDir, 'actual.js'), 'export const x = 1;\n')
+
+    const config: EchoConfig = { echoes: { handler: tmpDir } }
+    const loader = new EchoLoader(config, '/')
+    const result = await loader.discoverByType('handler')
+
+    expect(result).toHaveLength(1)
+    expect(result[0].name).toBe('actual')
+  })
+
+  it('支持 .mts 和 .mjs 文件扩展名', async () => {
+    const tmpDir = await createTmpDir()
+    await fs.writeFile(path.join(tmpDir, 'a.mjs'), 'export const x = 1;\n')
+    await fs.writeFile(path.join(tmpDir, 'b.mts'), 'export const x = 2;\n')
+
+    const config: EchoConfig = { echoes: { handler: tmpDir } }
+    const loader = new EchoLoader(config, '/')
+    const result = await loader.discoverByType('handler')
+
+    expect(result).toHaveLength(2)
+    const names = result.map((e) => e.name).sort()
+    expect(names).toEqual(['a', 'b'])
+  })
+
+  it('非代码文件（如 .txt）被跳过不加载', async () => {
+    const tmpDir = await createTmpDir()
+    await fs.writeFile(path.join(tmpDir, 'readme.txt'), 'hello\n')
+    await fs.writeFile(path.join(tmpDir, 'code.js'), 'export const x = 1;\n')
+
+    const config: EchoConfig = { echoes: { handler: tmpDir } }
+    const loader = new EchoLoader(config, '/')
+    const result = await loader.discoverByType('handler')
+
+    expect(result).toHaveLength(1)
+    expect(result[0].name).toBe('code')
+  })
 })

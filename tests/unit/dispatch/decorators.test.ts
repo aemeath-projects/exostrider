@@ -117,6 +117,26 @@ describe('@Handler', () => {
     const data = handlerRegistry.get('echo')
     expect(data?.methods[0].priority).toBe(99)
   })
+
+  it('Handler 读取 metadata 中已存在的 HANDLER_CLASS_INTERCEPTORS', () => {
+    class InterceptableHandler {}
+
+    const existingInterceptors = [{ interceptorClass: class MyInterceptor {}, options: undefined }]
+    const metadata: DecoratorMetadataObject = {
+      [HANDLER_CLASS_INTERCEPTORS]: existingInterceptors,
+    }
+    const context: ClassDecoratorContext = {
+      kind: 'class',
+      name: 'InterceptableHandler',
+      metadata,
+      addInitializer: () => {},
+    }
+
+    Handler({ name: 'interceptable' })(InterceptableHandler, context)
+
+    const data = handlerRegistry.get('interceptable')
+    expect(data?.classInterceptors).toEqual(existingInterceptors)
+  })
 })
 
 describe('路由装饰器', () => {
@@ -372,6 +392,20 @@ describe('@Interceptor', () => {
     const interceptors = metadata[HANDLER_CLASS_INTERCEPTORS] as { interceptorClass: unknown }[]
     expect(interceptors).toHaveLength(1)
     expect(interceptors[0].interceptorClass).toBe(MyInterceptor)
+  })
+
+  it('类级 @Interceptor 传入 null metadata 时抛出', () => {
+    class MyInterceptor {}
+
+    const context: ClassDecoratorContext = {
+      kind: 'class',
+      name: 'Cls',
+      // @ts-expect-error 故意传入 null metadata 以测试类级 Interceptor 的防御性检查
+      metadata: null,
+      addInitializer: () => {},
+    }
+
+    expect(() => Interceptor(MyInterceptor)(class {}, context)).toThrow('@Interceptor')
   })
 
   it('方法级 @Interceptor 存入对应 method entry 的 interceptors', () => {

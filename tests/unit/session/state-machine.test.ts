@@ -482,5 +482,13 @@ describe('StateMachine', () => {
       await sm.start(makeCtx())
       expect(order).toEqual(['action', 'exitX', 'enterY'])
     })
+
+    it('_currentState 为 null 时 _runAutoTransitions 安全返回', async () => {
+      const states: StateDefinition[] = [{ id: 'a', transitions: [{ target: 'b' }] }]
+      const sm = new StateMachine(states)
+
+      await (sm as any)._runAutoTransitions(makeCtx(), 0)
+      expect(sm.getCurrentState()).toBeNull()
+    })
   })
 })

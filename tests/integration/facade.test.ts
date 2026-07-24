@@ -8,7 +8,7 @@ import { Exostrider } from '../../src'
 import type { ExostriderOptions } from '../../src'
 import { handlerRegistry } from '../../src/dispatch'
 import type { HandlerRegistryData } from '../../src/dispatch'
-import { serviceEntryRegistry } from '../../src/lifecycle'
+import { serviceEntryRegistry, SERVICE_INJECTS } from '../../src/lifecycle'
 import type { ClientState } from '../../src/pool'
 
 beforeEach(() => {
@@ -165,10 +165,8 @@ describe('Exostrider facade', () => {
   })
 
   it('handler 注入不存在的服务 key 时，catch 分支返回 undefined，bootstrap 不抛出', async () => {
-    // 使用 Symbol.for('service:injects') 构造注入元数据，模拟 handler 依赖不存在的服务
-    const injectsKey = Symbol.for('service:injects')
     const metadata: Record<symbol, unknown> = {}
-    metadata[injectsKey] = [{ propertyName: 'dep', serviceKey: 'non-existent-service' }]
+    metadata[SERVICE_INJECTS] = [{ propertyName: 'dep', serviceKey: 'non-existent-service' }]
 
     const data: HandlerRegistryData = {
       options: { name: 'handler-missing-dep' },

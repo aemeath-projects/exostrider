@@ -230,4 +230,145 @@ describe('EventDispatcher dispatchInterceptors（dispatch 级拦截器）', () =
     await expect(dispatcher.dispatch({}, {})).resolves.toBeUndefined()
     expect(handlerFn).toHaveBeenCalledOnce()
   })
+
+  it('dispatch 级 postHandle 抛错时 logger.error 被调用且后续 postHandle 被跳过', async () => {
+    const logger = { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() }
+    const calls: string[] = []
+
+    const throwingPostHandle = vi.fn().mockRejectedValue(new Error('postHandle crash'))
+    const skippedPostHandle = vi.fn().mockResolvedValue(undefined)
+    const i1AfterCompletion = vi.fn().mockResolvedValue(undefined)
+    const i2AfterCompletion = vi.fn().mockResolvedValue(undefined)
+
+    const dispatcher = new EventDispatcher<SimpleEvent, SimpleApis>({
+      mapping: makeMockCompositeMapping([
+        makeHandlerMethod(async () => {
+          calls.push('handler')
+        }),
+      ]),
+      // 逆序: [i2, i1] → i2.postHandle 抛错 → break → i1.postHandle 被跳过
+      dispatchInterceptors: [
+        makeDispatchInterceptor({
+          postHandle: skippedPostHandle,
+          afterCompletion: i1AfterCompletion,
+        }),
+        makeDispatchInterceptor({
+          postHandle: throwingPostHandle,
+          afterCompletion: i2AfterCompletion,
+        }),
+      ],
+      contextConfig,
+      logger: logger,
+    })
+
+    await dispatcher.dispatch({}, {})
+
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.stringContaining('dispatch 级拦截器 postHandle 中发生错误'),
+    )
+    expect(skippedPostHandle).not.toHaveBeenCalled()
+    expect(i1AfterCompletion).toHaveBeenCalled()
+    expect(i2AfterCompletion).toHaveBeenCalled()
+  })
+
+  it('dispatch 级 afterCompletion 抛错时 logger.error 被调用', async () => {
+    const logger = { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() }
+
+    const i1AfterCompletion = vi.fn().mockRejectedValue(new Error('afterCompletion crash'))
+    const i2AfterCompletion = vi.fn().mockResolvedValue(undefined)
+
+    const dispatcher = new EventDispatcher<SimpleEvent, SimpleApis>({
+      mapping: makeMockCompositeMapping([makeHandlerMethod(vi.fn())]),
+      dispatchInterceptors: [
+        makeDispatchInterceptor({ afterCompletion: i1AfterCompletion }),
+        makeDispatchInterceptor({ afterCompletion: i2AfterCompletion }),
+      ],
+      contextConfig,
+      logger: logger,
+    })
+
+    await dispatcher.dispatch({}, {})
+
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.stringContaining('dispatch 级拦截器 afterCompletion 中发生错误'),
+    )
+    expect(i2AfterCompletion).toHaveBeenCalled()
+  })
+
+  it('dispatch 级拦截器未定义 preHandle 时视为通过', async () => {
+    const callOrder: string[] = []
+    const handlerFn = makeHandlerMethod(async () => {
+      callOrder.push('handler')
+    })
+
+    const dispatcher = new EventDispatcher<SimpleEvent, SimpleApis>({
+      mapping: makeMockCompositeMapping([handlerFn]),
+      dispatchInterceptors: [
+        {
+          // preHandle 未定义 → 视为始终返回 true
+          postHandle: async () => {
+            callOrder.push('post')
+          },
+          afterCompletion: async () => {
+            callOrder.push('after')
+          },
+        },
+      ],
+      contextConfig,
+    })
+
+    await dispatcher.dispatch({}, {})
+    expect(callOrder).toEqual(['handler', 'post', 'after'])
+  })
+
+  it('dispatch 级 preHandle 抛出非 Error 值时正确包装', async () => {
+    const logger = { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() }
+
+    const dispatcher = new EventDispatcher<SimpleEvent, SimpleApis>({
+      mapping: makeMockCompositeMapping([makeHandlerMethod(vi.fn())]),
+      dispatchInterceptors: [
+        {
+          preHandle: async () => {
+            // eslint-disable-next-line @typescript-eslint/only-throw-error
+            throw 'raw string error'
+          },
+          afterCompletion: vi.fn().mockResolvedValue(undefined),
+        },
+      ],
+      contextConfig,
+      logger: logger,
+    })
+
+    await dispatcher.dispatch({}, {})
+
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.stringContaining('dispatch 级拦截器 preHandle 中发生错误'),
+    )
+  })
+
+  it('dispatch 级 postHandle 抛出非 Error 值时正确包装', async () => {
+    const logger = { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() }
+
+    const dispatcher = new EventDispatcher<SimpleEvent, SimpleApis>({
+      mapping: makeMockCompositeMapping([makeHandlerMethod(vi.fn())]),
+      dispatchInterceptors: [
+        {
+          preHandle: async () => true,
+          postHandle: async () => {
+            // eslint-disable-next-line @typescript-eslint/only-throw-error
+            throw { code: 500 }
+          },
+          afterCompletion: vi.fn().mockResolvedValue(undefined),
+        },
+      ],
+      contextConfig,
+      logger: logger,
+    })
+
+    await dispatcher.dispatch({}, {})
+
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.stringContaining('dispatch 级拦截器 postHandle 中发生错误'),
+    )
+  })
 })

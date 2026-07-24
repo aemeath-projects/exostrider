@@ -242,6 +242,56 @@ describe('createLogger', () => {
     const output = stripAnsi(Buffer.concat(writes).toString())
     expect(output).toContain('traceId=trace-console-test')
   })
+
+  it('console 格式不传消息时 msg 为空字符串', async () => {
+    const writes: Buffer[] = []
+    const spy = vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+      writes.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)))
+      return true
+    })
+
+    const log = createLogger({ format: 'console', level: 'info', windowsCompat: false })
+    log.info({ key: 'val' })
+
+    await new Promise((r) => setTimeout(r, 50))
+    spy.mockRestore()
+
+    const output = stripAnsi(Buffer.concat(writes).toString())
+    // 没有消息体时 msg 输出为空字符串
+    expect(output).toContain(' : ')
+    expect(output).toContain('key=val')
+  })
+
+  it('console 格式 NO_COLOR + windowsCompat=true 时无 ANSI 转义输出', async () => {
+    const prev = process.env.NO_COLOR
+    process.env.NO_COLOR = '1'
+
+    const writes: Buffer[] = []
+    const spy = vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+      writes.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)))
+      return true
+    })
+
+    try {
+      const log = createLogger({ format: 'console', level: 'info', windowsCompat: true })
+      log.info({ foo: 'bar' }, 'no color')
+
+      await new Promise((r) => setTimeout(r, 50))
+
+      const output = Buffer.concat(writes).toString()
+      // 不应包含 ANSI 转义序列
+      expect(output).not.toContain('\x1b[')
+      expect(output).toContain('no color')
+      expect(output).toContain('foo=bar')
+    } finally {
+      spy.mockRestore()
+      if (prev === undefined) {
+        Reflect.deleteProperty(process.env, 'NO_COLOR')
+      } else {
+        process.env.NO_COLOR = prev
+      }
+    }
+  })
 })
 
 describe('windowsCompat 选项', () => {

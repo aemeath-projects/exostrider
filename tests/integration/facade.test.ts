@@ -228,7 +228,7 @@ describe('Exostrider facade', () => {
   })
 })
 
-// ——— pool 集成测试 ———
+// pool 集成测试
 
 function makeMockAdapter(id: string) {
   let state: ClientState = 'disconnected'

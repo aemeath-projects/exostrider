@@ -273,9 +273,7 @@ export class EventTypeHandlerMapping<TEvent = unknown, TApis = unknown> implemen
   }
 }
 
-// ================================================================
 // CompositeHandlerMapping — 聚合所有子映射
-// ================================================================
 
 /** 聚合所有 HandlerMapping，按优先级依次尝试匹配，返回第一个命中的处理器。 */
 export class CompositeHandlerMapping<TEvent = unknown, TApis = unknown> implements HandlerMapping<

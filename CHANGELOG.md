@@ -2,6 +2,11 @@
 
 所有版本变更记录
 
+## [1.1.12](https://github.com/aemeath-projects/exostrider/compare/v1.1.11...v1.1.12) (2026-07-29)
+
+### 重构
+
+* **dispatch:** 移除 HandlerOptions 中未使用的 tags 属性 ([60bd611](https://github.com/aemeath-projects/exostrider/commit/60bd611dffe7962801a6596ba7e2a5e0b432257b))
 ## [1.1.11](https://github.com/aemeath-projects/exostrider/compare/v1.1.10...v1.1.11) (2026-07-24)
 
 ### 新功能

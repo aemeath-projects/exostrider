@@ -19,7 +19,7 @@
 
 扫描 `src/` 和 `tests/` 目录，按以下维度逐一检查（$ARGUMENTS 指定模块时，只关注该模块相关的检查项）：
 
-**🔒 安全**
+**安全**
 
 - 硬编码的 secrets、token、密码、API key
 - `eval()`、`Function()` 构造器、`vm.runInNewContext()` 处理外部数据
@@ -27,7 +27,7 @@
 - `ClientAdapter` 的 `connect()`/`disconnect()`/`wireToPool()` 抛出异常未被 `ClientPool` 内部捕获，透传为未处理拒绝
 - `ClientAdapter.client`（原始协议客户端）被直接暴露给 Handler 层，而非通过 Pool 事件（`AggregatedEvent`）传递
 
-**🏗️ 结构/SRP**
+**结构/SRP**
 
 - 跨模块深层导入内部实现文件，而非通过对应模块 `index.ts` 的导出 API（`echo`/`lifecycle`/`dispatch`/`session`/`logger`/`pool` 六模块边界）
 - `src/types/` 中的接口导入了其他模块的内容
@@ -40,21 +40,21 @@
 - 装饰器副作用（写入全局注册表）非幂等，重复执行产生副作用或报错
 - 路由装饰器元数据未通过 `src/dispatch/decorators/symbols.ts` 定义的 Symbol key 存储，在其他位置新建了等价的 Symbol
 
-**⚠️ 错误处理与可观测性**
+**错误处理与可观测性**
 
 - 裸 `catch (e)` 后静默吞错（无 `logger.error` 或 pino 日志）
 - `throw new Error('...')` 而非 `src/dispatch/errors.ts` 中定义的异常类
 - `void somePromise()` 忽略 Promise 拒绝（无明确意图注释时）
 - Handler 方法缺少路由装饰器（`@OnCommand`、`@OnKeyword` 等）但仍被实例化
 
-**⚡ 性能**
+**性能**
 
 - 拦截器链中同步阻塞操作（应使用 `async/await`）
 - 并发独立 I/O 串行 `await`（应使用 `Promise.all()`）
 - Handler 方法中未使用 `await` 的异步调用（忽略 Promise 拒绝）
 - `SessionManager` 中无限增长的会话 Map（缺少 TTL 清理机制）
 
-**📐 代码质量与规则**
+**代码质量与规则**
 
 - 命名规范违规：源文件名未用 `kebab-case`、接口带 `I` 前缀、Symbol 变量未用 `UPPER_CASE`、`const` 对象（`as const`）未用 `PascalCase` 等（全表见 `coding-style.md`"命名规范"）
 - 循环依赖（模块间互相 `import`）
@@ -84,25 +84,25 @@
 ```
 ## 审计报告 — [范围] — [日期]
 
-### 🔒 安全（X 项）
-🔴 ...
-🟡 ...
+### 安全（X 项）
+- ...
+- ...
 
-### 🏗️ 结构/SRP（X 项）
+### 结构/SRP（X 项）
 | 文件 | 问题 | 建议修复 |
 |------|------|---------|
-🔴 ...
+| ... | ... | ... |
 
-### ⚠️ 错误处理与可观测性（X 项）
+### 错误处理与可观测性（X 项）
 ...
 
-### ⚡ 性能（X 项）
+### 性能（X 项）
 ...
 
-### 📐 代码质量与规则（X 项，含命名规范/循环依赖/导入规范等）
+### 代码质量与规则（X 项，含命名规范/循环依赖/导入规范等）
 ...
 
-### ✅ 未发现问题的模块
+### 未发现问题的模块
 - ...
 
 ---

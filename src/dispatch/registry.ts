@@ -16,7 +16,6 @@ export interface HandlerOptions {
   name: string
   displayName?: string
   description?: string
-  tags?: string[]
   defaultPriority?: number
   system?: boolean
 }

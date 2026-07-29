@@ -3,7 +3,7 @@
 隧者：TypeScript 事件驱动框架，内置装饰器路由、服务生命周期编排、会话状态机、客户端池管理与结构化日志
 
 ![NPM Version](https://img.shields.io/npm/v/%40aemeath-projects%2Fexostrider?style=for-the-badge)
-![CI Status](https://img.shields.io/github/actions/workflow/status/aemeath-projects/exostrider/ci.yml?style=for-the-badge)
+![CI Status](https://img.shields.io/github/actions/workflow/status/aemeath-projects/exostrider/publish.yml?style=for-the-badge)
 ![Codecov](https://img.shields.io/codecov/c/github/aemeath-projects/exostrider?style=for-the-badge)
 ![License](https://img.shields.io/github/license/aemeath-projects/exostrider?style=for-the-badge)
 

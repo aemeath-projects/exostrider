@@ -67,16 +67,14 @@ describe('Handler 装饰器元数据隔离', () => {
     class HA {}
     class HB {}
 
-    Handler({ name: 'h-opts-a', displayName: 'Alpha', tags: ['a'] })(HA, makeClassCtx('HA', metaA))
-    Handler({ name: 'h-opts-b', displayName: 'Beta', tags: ['b'] })(HB, makeClassCtx('HB', metaB))
+    Handler({ name: 'h-opts-a', displayName: 'Alpha' })(HA, makeClassCtx('HA', metaA))
+    Handler({ name: 'h-opts-b', displayName: 'Beta' })(HB, makeClassCtx('HB', metaB))
 
     const a = handlerRegistry.get('h-opts-a')!
     const b = handlerRegistry.get('h-opts-b')!
 
     expect(a.options.displayName).toBe('Alpha')
-    expect(a.options.tags).toEqual(['a'])
     expect(b.options.displayName).toBe('Beta')
-    expect(b.options.tags).toEqual(['b'])
     expect(a.options).not.toBe(b.options)
   })
 

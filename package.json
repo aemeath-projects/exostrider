@@ -49,6 +49,9 @@
   ],
   "author": "Aemeath Projects",
   "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
   "repository": {
     "type": "git",
     "url": "https://github.com/aemeath-projects/exostrider.git"

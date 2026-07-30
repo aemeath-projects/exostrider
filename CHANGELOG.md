@@ -2,6 +2,15 @@
 
 所有版本变更记录
 
+## [1.1.13](https://github.com/aemeath-projects/exostrider/compare/v1.1.12...v1.1.13) (2026-07-30)
+
+### 新功能
+
+* **dispatch:** 新增模糊匹配工具，改进拦截器链文档注释 ([713e36d](https://github.com/aemeath-projects/exostrider/commit/713e36db1e33c4c0594aab5334109f546b534d16))
+
+### 重构
+
+* **dispatch:** 精简 fuzzy.ts 中冗余的空值合并和变量内联 ([88e29b6](https://github.com/aemeath-projects/exostrider/commit/88e29b64d51a16740dd82ea9ebbc392c4fa35997))
 ## [1.1.12](https://github.com/aemeath-projects/exostrider/compare/v1.1.11...v1.1.12) (2026-07-29)
 
 ### 重构

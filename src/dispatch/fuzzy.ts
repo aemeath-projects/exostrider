@@ -15,15 +15,15 @@ export function levenshteinDistance(a: string, b: string): number {
   for (let i = 1; i <= m; i++) {
     const curr: number[] = [i]
     for (let j = 1; j <= n; j++) {
-      const abovePrev = prev[j] ?? j
-      const leftCurr = curr[j - 1] ?? j
-      const diagPrev = prev[j - 1] ?? j
+      const abovePrev = prev[j]
+      const leftCurr = curr[j - 1]
+      const diagPrev = prev[j - 1]
       const cost = a[i - 1] === b[j - 1] ? 0 : 1
       curr[j] = Math.min(abovePrev + 1, leftCurr + 1, diagPrev + cost)
     }
     prev = curr
   }
-  return prev[n] ?? n
+  return prev[n]
 }
 
 /**
@@ -68,8 +68,7 @@ export function fuzzySplitCommand(
   const sorted = [...candidates].sort((a, b) => b.length - a.length)
   for (const cmd of sorted) {
     if (input.length > cmd.length && input.startsWith(cmd)) {
-      const splitRest = input.slice(cmd.length)
-      if (splitRest.length > 0) return [cmd, splitRest]
+      return [cmd, input.slice(cmd.length)]
     }
   }
   return null

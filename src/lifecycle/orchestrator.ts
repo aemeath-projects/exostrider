@@ -12,13 +12,12 @@ import type { ServiceRegistry } from './service-registry'
  * 管理业务模块的启动与关闭。
  *
  * 典型用法：
- * ```ts
+ * @example
  * const registry = new ServiceRegistry()
  * const orchestrator = new LifecycleOrchestrator(registry)
  * await orchestrator.startup(entries)
  * // ...
  * await orchestrator.shutdown()
- * ```
  */
 export class LifecycleOrchestrator<TMap extends Record<string, unknown> = Record<string, unknown>> {
   private readonly _registry: ServiceRegistry<TMap>

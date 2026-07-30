@@ -46,10 +46,9 @@ function assignMeta<K extends keyof FunctionWithMeta>(
 /**
  * 标记类为交互式会话。
  *
- * ```ts
+ * @example
  * @interactiveSession({ name: 'feedback' })
  * class FeedbackSession extends InteractiveSession { ... }
- * ```
  */
 export function interactiveSession(options: InteractiveSessionOptions) {
   // eslint-disable-next-line @typescript-eslint/no-unsafe-function-type
@@ -65,10 +64,9 @@ export function interactiveSession(options: InteractiveSessionOptions) {
 /**
  * 标记方法为状态入口（onEnter）。
  *
- * ```ts
+ * @example
  * @state('ask_name', { initial: true })
  * async askName(ctx: SessionContext): Promise<void> { ... }
- * ```
  */
 export function state(id: string, options?: StateDecoratorOptions) {
   // eslint-disable-next-line @typescript-eslint/no-unsafe-function-type

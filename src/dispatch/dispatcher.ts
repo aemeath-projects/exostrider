@@ -43,14 +43,23 @@ export interface EventDispatcherOptions<TEvent, TApis> {
 /**
  * 接收事件，通过映射解析处理器，并运行拦截器链。
  *
- * 拦截器执行顺序：
- *   dispatch 级 preHandle（每次 dispatch 一次，见 dispatchInterceptors）
- *     → [对每个匹配到的 handler：全局 preHandle → 声明式 preHandle → handler.method →
- *        声明式 postHandle（逆序） → 全局 postHandle（逆序） → afterCompletion（始终，逆序）]
- *   → dispatch 级 postHandle（逆序，无论是否有 handler 匹配都执行）
- *   → dispatch 级 afterCompletion（逆序，始终执行）
+ * 拦截器执行顺序（两层级联）：
  *
- *   FinishError：视为正常流程终止，afterCompletion 不传 error。
+ *   第一层 —— dispatch 级拦截器（每次 dispatch 调用恰好执行一次）：
+ *   1. preHandle —— 按注册顺序依次执行
+ *   2. [对每个匹配到的 handler 执行第二层]
+ *   3. postHandle —— 逆序执行（无论是否有 handler 匹配）
+ *   4. afterCompletion —— 逆序执行（始终执行）
+ *
+ *   第二层 —— handler 级拦截器（每个匹配 handler 独立执行一次）：
+ *   a. 全局 preHandle（顺序）
+ *   b. 声明式 preHandle（顺序）
+ *   c. handler.method
+ *   d. 声明式 postHandle（逆序）
+ *   e. 全局 postHandle（逆序）
+ *   f. afterCompletion（始终，逆序）
+ *
+ *   FinishError 视为正常流程终止，afterCompletion 不传 error。
  *   其他错误：afterCompletion 传 error。
  */
 export class EventDispatcher<TEvent = unknown, TApis = unknown> {

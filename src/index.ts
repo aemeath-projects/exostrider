@@ -111,12 +111,11 @@ export interface ExostriderOptions<
  * Exostrider 门面类 —— 组装 echo、lifecycle、dispatch、session、logger 五个模块。
  *
  * 用法示例：
- * ```ts
+ * @example
  * const ex = new Exostrider({ echo: { ... }, dispatch: { ... } })
  * await ex.bootstrap()
  * await ex.dispatch(event, apis)
  * await ex.shutdown()
- * ```
  */
 export class Exostrider<
   TEvent = unknown,

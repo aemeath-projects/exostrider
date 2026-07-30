@@ -19,8 +19,10 @@ export interface ResolvedHandler {
  * 拦截器接口。
  *
  * 执行顺序（每个匹配到的 handler 各自独立执行一次）：
- *   preHandle -> 处理器执行 -> postHandle -> afterCompletion
- *                                             ^ （异常时也会执行）
+ *   1. preHandle —— 前置处理
+ *   2. handler.method —— 处理器方法执行
+ *   3. postHandle —— 后置处理（逆序）
+ *   4. afterCompletion —— 完成回调（始终执行，逆序，异常时也会执行）
  *
  * 所有方法均为可选，未实现时视为通过。
  *
@@ -59,10 +61,10 @@ export interface HandlerInterceptor<TEvent = unknown, TApis = unknown> {
  * {@link HandlerInterceptor} 并注册到 EventDispatcherOptions.interceptors。
  *
  * 执行顺序：
- *   preHandle（多个 dispatch 级拦截器按注册顺序）
- *     -> 所有匹配 handler 的完整拦截器链 + handler.method（若有匹配）
- *   -> postHandle（逆序）
- *   -> afterCompletion（逆序，无论成功/失败/无 handler 匹配都会执行）
+ *   1. preHandle —— dispatch 级拦截器按注册顺序依次执行
+ *   2. 所有匹配 handler 的拦截器链 + handler.method —— 各自独立执行
+ *   3. postHandle —— dispatch 级拦截器逆序执行
+ *   4. afterCompletion —— dispatch 级拦截器逆序执行（始终执行，无论成功/失败/无匹配）
  *
  * preHandle 返回 false 会中止整次 dispatch（包括所有 handler 的执行）。
  */

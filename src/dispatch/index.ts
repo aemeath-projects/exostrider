@@ -2,6 +2,9 @@
  * dispatch 模块统一导出入口。
  */
 
+// 模糊匹配工具（纯字符串算法）
+export { levenshteinDistance, closestMatch, fuzzySplitCommand } from './fuzzy'
+
 export { Context } from './context'
 export type { ContextConfig } from './context'
 export { Permission, MessageScope } from './constants'

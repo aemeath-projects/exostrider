@@ -2,6 +2,13 @@
 
 所有版本变更记录
 
+## [1.2.0](https://github.com/aemeath-projects/exostrider/compare/v1.1.13...v1.2.0) (2026-07-31)
+
+### 新功能
+
+* **config:** 新增基于 TypeBox 的 env 配置中心 ([490e896](https://github.com/aemeath-projects/exostrider/commit/490e8967b58db328645643a332054976a44b4a30))
+* **dispatch:** 新增事件多播扩展点，支持同一 matchConfig 多 handler ([2036a20](https://github.com/aemeath-projects/exostrider/commit/2036a20c09a9df2e2631fd64ae5ec18b51c4a8bb))
+* **logger:** createLogger 新增 broadcast 选项，console 模式支持广播 ([c118617](https://github.com/aemeath-projects/exostrider/commit/c11861788612dd5274e3ba78c7ea4b374d239e86))
 ## [1.1.13](https://github.com/aemeath-projects/exostrider/compare/v1.1.12...v1.1.13) (2026-07-30)
 
 ### 新功能

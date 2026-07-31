@@ -86,7 +86,7 @@ describe('createLogger', () => {
     expect(entry?.traceId).toBeUndefined()
   })
 
-  it('console 格式输出 Spring Boot 风格日志行', async () => {
+  it('console 格式输出自定义单行日志', async () => {
     const writes: Buffer[] = []
     const spy = vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
       writes.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)))
@@ -94,15 +94,15 @@ describe('createLogger', () => {
     })
 
     const log = createLogger({ format: 'console', level: 'info', windowsCompat: false })
-    log.info('hello spring')
+    log.info('hello console')
 
     await new Promise((r) => setTimeout(r, 50))
     spy.mockRestore()
 
     const output = Buffer.concat(writes).toString()
-    // yyyy-MM-dd HH:mm:ss.SSS INFO  [] : hello spring
+    // yyyy-MM-dd HH:mm:ss.SSS INFO  [] : hello console
     expect(output).toMatch(/^\d{4}-\d{2}-\d{2}\s\d{2}:\d{2}:\d{2}\.\d{3}\s/)
-    expect(output).toContain(': hello spring')
+    expect(output).toContain(': hello console')
     // 不含旧的 --- [main] 片段
     expect(output).not.toContain('---')
   })
@@ -291,6 +291,146 @@ describe('createLogger', () => {
         process.env.NO_COLOR = prev
       }
     }
+  })
+})
+
+describe('broadcast 选项', () => {
+  async function collectBroadcasts(
+    write: (log: ReturnType<typeof createLogger>) => void,
+    options: Parameters<typeof createLogger>[0],
+  ): Promise<unknown[]> {
+    const received: unknown[] = []
+    const listener = (entry: unknown) => received.push(entry)
+    logBroadcaster.on('log', listener)
+
+    const log = createLogger({ level: 'info', windowsCompat: false, ...options })
+    write(log)
+
+    await new Promise((r) => setTimeout(r, 50))
+    logBroadcaster.off('log', listener)
+    return received
+  }
+
+  it('console 格式 + broadcast: true 时广播日志条目', async () => {
+    const received = await collectBroadcasts((log) => log.info('console broadcast'), {
+      format: 'console',
+      broadcast: true,
+    })
+    expect(received.some((e) => (e as { msg?: string }).msg === 'console broadcast')).toBe(true)
+  })
+
+  it('console 格式省略 broadcast 时不广播（历史行为）', async () => {
+    const received = await collectBroadcasts((log) => log.info('console silent'), {
+      format: 'console',
+    })
+    expect(received.some((e) => (e as { msg?: string }).msg === 'console silent')).toBe(false)
+  })
+
+  it('json 格式 + broadcast: false 时不广播', async () => {
+    const received = await collectBroadcasts((log) => log.info('json silent'), {
+      format: 'json',
+      broadcast: false,
+    })
+    expect(received.some((e) => (e as { msg?: string }).msg === 'json silent')).toBe(false)
+  })
+
+  it('json 格式省略 broadcast 时广播（历史行为）', async () => {
+    const received = await collectBroadcasts((log) => log.info('json default broadcast'), {
+      format: 'json',
+    })
+    expect(received.some((e) => (e as { msg?: string }).msg === 'json default broadcast')).toBe(
+      true,
+    )
+  })
+
+  it('console + broadcast: true 时 stdout 仍输出格式化行', async () => {
+    const writes: Buffer[] = []
+    const spy = vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+      writes.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)))
+      return true
+    })
+
+    const log = createLogger({
+      format: 'console',
+      level: 'info',
+      windowsCompat: false,
+      broadcast: true,
+    })
+    log.info('dual write')
+
+    await new Promise((r) => setTimeout(r, 50))
+    spy.mockRestore()
+
+    expect(Buffer.concat(writes).toString()).toContain(': dual write')
+  })
+
+  it('console + broadcast: true 广播条目为完整 JSON 结构（非格式化行）', async () => {
+    const received = await collectBroadcasts((log) => log.info('structured entry'), {
+      format: 'console',
+      broadcast: true,
+    })
+    const entry = received.find((e) => (e as { msg?: string }).msg === 'structured entry') as
+      { level?: number; time?: number; msg?: string } | undefined
+    expect(entry).toBeDefined()
+    expect(typeof entry?.level).toBe('number')
+    expect(typeof entry?.time).toBe('number')
+    expect(entry?.msg).toBe('structured entry')
+  })
+
+  it('broadcast: true 时 redact 对广播条目同样生效（SSE 不泄漏敏感字段）', async () => {
+    const received = await collectBroadcasts(
+      (log) => log.info({ password: 'supersecret', user: 'x' }, 'redact broadcast'),
+      { format: 'console', broadcast: true, redact: ['password'] },
+    )
+    const entry = received.find((e) => (e as { msg?: string }).msg === 'redact broadcast') as
+      { password?: unknown; user?: string } | undefined
+    expect(entry).toBeDefined()
+    expect(entry?.password).not.toBe('supersecret')
+    expect(entry?.user).toBe('x')
+  })
+
+  it('console + broadcast: true 在 trace 上下文中广播条目携带 traceId', async () => {
+    const received: unknown[] = []
+    const listener = (entry: unknown) => received.push(entry)
+    logBroadcaster.on('log', listener)
+
+    const log = createLogger({
+      format: 'console',
+      level: 'info',
+      windowsCompat: false,
+      broadcast: true,
+    })
+    runWithTrace('broadcast-trace', () => {
+      log.info('trace broadcast')
+    })
+
+    await new Promise((r) => setTimeout(r, 50))
+    logBroadcaster.off('log', listener)
+
+    const entry = received.find((e) => (e as { msg?: string }).msg === 'trace broadcast') as
+      { traceId?: string } | undefined
+    expect(entry?.traceId).toBe('broadcast-trace')
+  })
+
+  it('console + broadcast: true 时 base 字段进入广播条目', async () => {
+    const received = await collectBroadcasts((log) => log.info('base broadcast'), {
+      format: 'console',
+      broadcast: true,
+      base: { app: 'test-app' },
+    })
+    const entry = received.find((e) => (e as { msg?: string }).msg === 'base broadcast') as
+      { app?: string } | undefined
+    expect(entry?.app).toBe('test-app')
+  })
+
+  it('json 格式 + broadcast: true 显式开启时广播', async () => {
+    const received = await collectBroadcasts((log) => log.info('json explicit broadcast'), {
+      format: 'json',
+      broadcast: true,
+    })
+    expect(received.some((e) => (e as { msg?: string }).msg === 'json explicit broadcast')).toBe(
+      true,
+    )
   })
 })
 

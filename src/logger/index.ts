@@ -1,4 +1,4 @@
-/** Pino 日志工厂 —— 支持 JSON 或 Spring Boot 风格 console 格式输出，并提供全局具名子 logger。 */
+/** Pino 日志工厂 —— 支持 JSON 或自定义单行 console 格式输出，并提供全局具名子 logger。 */
 
 import { execSync } from 'node:child_process'
 import { Writable } from 'node:stream'
@@ -36,6 +36,13 @@ export interface CreateLoggerOptions {
    * - `false`：关闭兼容层（colorize: true）
    */
   windowsCompat?: WindowsCompatMode
+  /**
+   * 是否向 logBroadcaster 广播日志条目，与 format 正交。
+   *
+   * 省略时保持历史行为（json 广播、console 不广播），用于向后兼容；
+   * 显式传入 true/false 时严格遵循传入值。
+   */
+  broadcast?: boolean
 }
 
 /** 全局日志广播器单例，供消费者（如 SSE 端点）订阅实时日志流。 */
@@ -71,7 +78,7 @@ function applyWindowsCompat(mode: WindowsCompatMode = 'auto'): boolean {
   return detectAnsiSupport()
 }
 
-/** 将 epoch 毫秒时间戳格式化为 Spring Boot 风格的 `yyyy-MM-dd HH:mm:ss.SSS`。 */
+/** 将 epoch 毫秒时间戳格式化为 `yyyy-MM-dd HH:mm:ss.SSS`。 */
 function formatTimestamp(epochMs: number): string {
   const d = new Date(epochMs)
   const yyyy = String(d.getFullYear())
@@ -122,7 +129,7 @@ const LEVEL_LABELS: Record<number, string> = {
  * 格式：`yyyy-MM-dd HH:mm:ss.SSS LEVEL [module] : message key=val ...`
  * 额外键值对直接在同行尾部展开，key 染青色、value 染黄色。
  */
-function formatSpringLine(log: Record<string, unknown>, colorize: boolean): string {
+function formatConsoleLine(log: Record<string, unknown>, colorize: boolean): string {
   const standardKeys = new Set([
     'level',
     'time',
@@ -175,13 +182,15 @@ function formatSpringLine(log: Record<string, unknown>, colorize: boolean): stri
 /**
  * 创建 Pino 日志实例。
  *
- * - `format: 'console'`：Spring Boot 风格彩色输出，适合开发环境
- * - `format: 'json'`（默认）：JSON 格式写入 stdout，同时广播到 logBroadcaster
+ * - `format: 'console'`：自定义单行彩色输出，适合开发环境
+ * - `format: 'json'`（默认）：JSON 格式写入 stdout
+ * - `broadcast`：是否同时广播到 logBroadcaster，与 format 正交；
+ *   省略时保持历史行为（json 广播、console 不广播）
  *
  * @param options - 日志配置项
  */
 export function createLogger(options?: CreateLoggerOptions): PinoLogger {
-  const { level = 'info', format = 'json', redact, base, windowsCompat } = options ?? {}
+  const { level = 'info', format = 'json', redact, base, windowsCompat, broadcast } = options ?? {}
 
   // mixin 由 pino 在每条日志写入前调用，返回值与日志对象合并——
   // 所有通过 createLogger() 得到的 logger（含 getLogger() 具名子 logger）
@@ -193,11 +202,11 @@ export function createLogger(options?: CreateLoggerOptions): PinoLogger {
 
   if (format === 'console') {
     const colorize = applyWindowsCompat(windowsCompat)
-    const springStream = new Writable({
+    const consoleStream = new Writable({
       write(chunk: Buffer, _encoding: BufferEncoding, callback: () => void): void {
         try {
           const log = JSON.parse(chunk.toString()) as Record<string, unknown>
-          process.stdout.write(formatSpringLine(log, colorize))
+          process.stdout.write(formatConsoleLine(log, colorize))
         } catch /* c8 ignore next */ {
           // 非 JSON 数据直接透传（pino 始终输出 JSON，此分支为防御性代码）
           process.stdout.write(chunk)
@@ -205,11 +214,29 @@ export function createLogger(options?: CreateLoggerOptions): PinoLogger {
         callback()
       },
     })
-    return pino({ level, redact, base, mixin }, springStream)
+    if (broadcast === true) {
+      return pino(
+        { level, redact, base, mixin },
+        pino.multistream([{ stream: consoleStream }, { stream: createBroadcastStream() }]),
+      )
+    }
+    return pino({ level, redact, base, mixin }, consoleStream)
   }
 
-  // JSON 模式：stdout + broadcast 双写
-  const broadcastStream = new Writable({
+  // JSON 模式：默认 stdout + broadcast 双写；broadcast === false 时仅 stdout
+  if (broadcast === false) {
+    return pino({ level, redact, base, mixin }, process.stdout)
+  }
+
+  return pino(
+    { level, redact, base, mixin },
+    pino.multistream([{ stream: process.stdout }, { stream: createBroadcastStream() }]),
+  )
+}
+
+/** 构造广播流：解析每行 JSON 日志并推送到 logBroadcaster，非 JSON 行静默忽略。 */
+function createBroadcastStream(): Writable {
+  return new Writable({
     write(chunk: Buffer, _encoding: BufferEncoding, callback: () => void): void {
       try {
         const entry = JSON.parse(chunk.toString()) as LogEntry
@@ -220,11 +247,6 @@ export function createLogger(options?: CreateLoggerOptions): PinoLogger {
       callback()
     },
   })
-
-  return pino(
-    { level, redact, base, mixin },
-    pino.multistream([{ stream: process.stdout }, { stream: broadcastStream }]),
-  )
 }
 
 // 全局 logger 单例（应用启动前的临时 logger）

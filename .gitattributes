@@ -1,0 +1,22 @@
+# 统一行尾：所有文本文件规范化为 LF，避免 Windows/Linux 混合开发环境下
+# CRLF 混入 shell 脚本导致容器内 `#!/bin/sh` 解析失败（entrypoint.sh 曾遇到此问题）。
+* text=auto eol=lf
+
+# 可执行脚本：显式声明 eol=lf（部分文件无扩展名，text=auto 的自动检测更保险，
+# 这里再显式列出便于阅读，双重保证不会被 core.autocrlf=true 的本地配置覆盖）
+*.sh text eol=lf
+.husky/* text eol=lf
+
+# 二进制资产：禁止行尾转换与文本 diff，避免 git 误判、产生无意义的 diff 噪音
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.wasm binary
+
+# 生成产物 / 锁文件：GitHub 上折叠 diff，不参与语言统计
+pnpm-lock.yaml linguist-generated=true diff=false

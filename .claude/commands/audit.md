@@ -9,6 +9,7 @@
 - `/exostrider:audit lifecycle` — 仅审计 lifecycle 模块
 - `/exostrider:audit session` — 仅审计 session 模块
 - `/exostrider:audit pool` — 仅审计 pool 模块
+- `/exostrider:audit config` — 仅审计 config 模块
 - `/exostrider:audit tests` — 仅审计测试文件
 
 当前范围：$ARGUMENTS（为空则默认 `all`）
@@ -29,7 +30,7 @@
 
 **结构/SRP**
 
-- 跨模块深层导入内部实现文件，而非通过对应模块 `index.ts` 的导出 API（`echo`/`lifecycle`/`dispatch`/`session`/`logger`/`pool` 六模块边界）
+- 跨模块深层导入内部实现文件，而非通过对应模块 `index.ts` 的导出 API（`echo`/`lifecycle`/`dispatch`/`session`/`logger`/`pool`/`config` 七模块边界）
 - `src/types/` 中的接口导入了其他模块的内容
 - 已存在跨模块复用的工具函数（如按 injects 元数据赋值服务实例的逻辑）时，多个模块各自重新实现一遍相近逻辑，而非抽取为公开工具函数并从对应 `index.ts` 导出
 - `handlerRegistry` / `serviceEntryRegistry` 在 `startup` 完成后未调用 `freeze()` 禁止运行期修改

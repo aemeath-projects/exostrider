@@ -84,11 +84,13 @@ git diff
 | `src/echo/`                             | `echo`        |
 | `src/logger/`                           | `logger`      |
 | `src/pool/`                             | `pool`        |
+| `src/config/`                           | `config`      |
 | `src/types/`                            | `types`       |
 | `src/index.ts`（门面类 `Exostrider`）        | `core`        |
 | `tests/unit/dispatch/`                  | `dispatch`    |
 | `tests/unit/lifecycle/`                 | `lifecycle`   |
 | `tests/unit/session/`                   | `session`     |
+| `tests/unit/config/`                    | `config`      |
 | `tests/integration/`                    | `integration` |
 | `tests/robustness/`                     | `robustness`  |
 | `.github/`, `*.config.*`, `pnpm-*.yaml` | `chore`       |

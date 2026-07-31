@@ -51,7 +51,7 @@ pnpm commit
 
 ## 架构
 
-本项目是一个**平台无关的事件驱动框架库**，泛型 `TEvent`/`TApis` 由宿主（调用方）传入。入口是 `Exostrider` 门面类，组装六个独立模块：
+本项目是一个**平台无关的事件驱动框架库**，泛型 `TEvent`/`TApis` 由宿主（调用方）传入。入口是 `Exostrider` 门面类，组装六个核心模块：
 
 ```
 bootstrap 流程：
@@ -63,7 +63,7 @@ bootstrap 流程：
   pool.connectAll() + startStatePolling() ← 可选，pool 配置 statePollingIntervalMs 后自动执行
 ```
 
-### 六个模块
+### 六个核心模块
 
 **Echo** (`src/echo/`)
 - `EchoLoader`：按 `EchoConfig` 配置，扫描指定目录下的 `.ts/.js/.mts/.mjs` 文件并动态 import。import 是副作用——触发 `@Handler`/`@Service` 装饰器将元数据写入全局注册表。
@@ -96,13 +96,22 @@ bootstrap 流程：
 - **去重流水线**（`DedupPipeline`）：基于滑动窗口（`windowMs` + `maxCacheSize`）过滤重复事件，Key 由 `DedupKeyExtractor` 提取；收到事件后 emit `AggregatedEvent`。
 - **可选模块**：在 `ExostriderOptions.pool` 中提供配置后，门面类自动在 bootstrap/shutdown 时管理连接生命周期。
 
+### Config（独立工具模块）
+
+**Config** (`src/config/`) — 基于 TypeBox 的 env 配置中心，两层 API：
+
+- `defineEnvConfig(schema, opts)`：零缓存加载器工厂，把「读 env → 类型强转 → 填默认值 → 校验 → 加工 → 冻结」收敛为一个 `(env?) => Readonly<T>` 函数，适合跨域基础设施配置（测试可注入自定义 env）。
+- `defineDomainEnvConfig(namespace, schema, opts)`：领域配置访问器，按 namespace 注册。首次访问加载并缓存冻结实例，之后全进程共享；同 namespace 重复定义幂等，异 schema 冲突立即抛 `EnvConfigError`。
+- 辅助 API：`EnvConfigError`（统一异常）、`resetEnvConfigCache()`（仅测试用）、`validateRegisteredEnvConfigs()`（组合根启动期一次性 fail-fast 校验全部已注册 namespace）。
+- **不走门面类与 DI**：配置加载后即不可变、无生命周期，直接 import 访问器即可；`Exostrider` 门面类不组装 Config，Config 不参与 bootstrap 流程。
+
 ### 重要约定
 
 - **Node.js 版本**：引擎要求 `>=24.17.0`（原生支持 TC39 装饰器元数据 `Symbol.metadata`）。
 - **ESM only**：`moduleResolution: bundler`，`src/` 内部导入路径**禁止**使用 `.js` 后缀（直接写 `'./foo'` 即可）。
 - **TC39 Stage 3 装饰器**：使用 `ClassMethodDecoratorContext`/`ClassDecoratorContext`，不是旧版 TypeScript 装饰器。
 - **全局单例隔离**：`Exostrider` 设计为进程单实例。隔离测试时，每次测试前必须调用 `handlerRegistry.clear()`。
-- **包导出路径**：`@aemeath-projects/exostrider`（主入口）、`/echo`、`/lifecycle`、`/dispatch`、`/session`、`/logger`、`/pool`、`/types`，均独立导出以支持 tree-shaking。
+- **包导出路径**：`@aemeath-projects/exostrider`（主入口）、`/echo`、`/lifecycle`、`/dispatch`、`/session`、`/logger`、`/config`、`/pool`、`/types`，均独立导出以支持 tree-shaking。
 
 ### 测试目录
 

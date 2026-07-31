@@ -1,10 +1,10 @@
 # 架构与职责边界规则（强制执行）
 
-补充 CLAUDE.md 中的六模块架构说明，约定跨模块/跨文件的结构性问题。
+补充 CLAUDE.md 中的模块架构说明，约定跨模块/跨文件的结构性问题。
 
 ## 模块边界（SRP）
 
-- 六个模块（`echo`/`lifecycle`/`dispatch`/`session`/`logger`/`pool`）之间只允许通过各自 `index.ts` 的导出 API 交互，禁止跨模块深层导入内部实现文件
+- 七个模块（`echo`/`lifecycle`/`dispatch`/`session`/`logger`/`pool`/`config`）之间只允许通过各自 `index.ts` 的导出 API 交互，禁止跨模块深层导入内部实现文件
 - `src/types/` 中的接口不得导入任何其他模块的内容（避免循环依赖）
 
 ## 禁止局部重复实现

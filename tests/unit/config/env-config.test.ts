@@ -95,6 +95,47 @@ describe('defineDomainEnvConfig', () => {
     }
   })
 
+  it('resetEnvConfigCache 不带参数时清空全部 namespace 缓存', () => {
+    const ns1 = 'test-reset-all-1'
+    const ns2 = 'test-reset-all-2'
+    const get1 = defineDomainEnvConfig(
+      ns1,
+      Type.Object({ RESET_ALL_VALUE_1: Type.String({ default: 'd1' }) }),
+    )
+    const get2 = defineDomainEnvConfig(
+      ns2,
+      Type.Object({ RESET_ALL_VALUE_2: Type.String({ default: 'd2' }) }),
+    )
+
+    const prev1 = process.env.RESET_ALL_VALUE_1
+    const prev2 = process.env.RESET_ALL_VALUE_2
+    process.env.RESET_ALL_VALUE_1 = 'v1-first'
+    process.env.RESET_ALL_VALUE_2 = 'v2-first'
+    try {
+      expect(get1().RESET_ALL_VALUE_1).toBe('v1-first')
+      expect(get2().RESET_ALL_VALUE_2).toBe('v2-first')
+      // 缓存期间 env 变更不生效
+      process.env.RESET_ALL_VALUE_1 = 'v1-second'
+      process.env.RESET_ALL_VALUE_2 = 'v2-second'
+      expect(get1().RESET_ALL_VALUE_1).toBe('v1-first')
+      // 不带参数 → 全部 namespace 缓存被清空并重新加载
+      resetEnvConfigCache()
+      expect(get1().RESET_ALL_VALUE_1).toBe('v1-second')
+      expect(get2().RESET_ALL_VALUE_2).toBe('v2-second')
+    } finally {
+      if (prev1 === undefined) Reflect.deleteProperty(process.env, 'RESET_ALL_VALUE_1')
+      else process.env.RESET_ALL_VALUE_1 = prev1
+      if (prev2 === undefined) Reflect.deleteProperty(process.env, 'RESET_ALL_VALUE_2')
+      else process.env.RESET_ALL_VALUE_2 = prev2
+      resetEnvConfigCache(ns1)
+      resetEnvConfigCache(ns2)
+    }
+  })
+
+  it('resetEnvConfigCache 传入未注册 namespace 时静默无操作', () => {
+    expect(() => resetEnvConfigCache('nonexistent-namespace')).not.toThrow()
+  })
+
   it('validateRegisteredEnvConfigs 全部通过时不抛错并预热缓存', () => {
     const getB = defineDomainEnvConfig('test-validate-ok', schemaB)
     expect(() => validateRegisteredEnvConfigs()).not.toThrow()

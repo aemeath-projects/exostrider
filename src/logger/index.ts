@@ -215,9 +215,14 @@ export function createLogger(options?: CreateLoggerOptions): PinoLogger {
       },
     })
     if (broadcast === true) {
+      // 子 stream 必须显式指定 level：pino.multistream 对未指定 level 的 stream 默认按
+      // info 过滤，会静默丢弃低于 info 的 debug/trace 日志（即使实例 level 已设 debug）。
       return pino(
         { level, redact, base, mixin },
-        pino.multistream([{ stream: consoleStream }, { stream: createBroadcastStream() }]),
+        pino.multistream([
+          { stream: consoleStream, level },
+          { stream: createBroadcastStream(), level },
+        ]),
       )
     }
     return pino({ level, redact, base, mixin }, consoleStream)
@@ -230,7 +235,10 @@ export function createLogger(options?: CreateLoggerOptions): PinoLogger {
 
   return pino(
     { level, redact, base, mixin },
-    pino.multistream([{ stream: process.stdout }, { stream: createBroadcastStream() }]),
+    pino.multistream([
+      { stream: process.stdout, level },
+      { stream: createBroadcastStream(), level },
+    ]),
   )
 }
 

@@ -432,6 +432,89 @@ describe('broadcast 选项', () => {
       true,
     )
   })
+
+  it('console + broadcast: true + level: debug 时 stdout 输出 debug 格式化行', async () => {
+    const writes: Buffer[] = []
+    const spy = vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+      writes.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)))
+      return true
+    })
+
+    try {
+      const log = createLogger({
+        format: 'console',
+        level: 'debug',
+        windowsCompat: false,
+        broadcast: true,
+      })
+      log.debug('console debug visible')
+      log.info('console info visible')
+
+      await new Promise((r) => setTimeout(r, 50))
+      const output = stripAnsi(Buffer.concat(writes).toString())
+      expect(output).toContain('DEBUG')
+      expect(output).toContain(': console debug visible')
+      expect(output).toContain('INFO')
+      expect(output).toContain(': console info visible')
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it('console + broadcast: true + level: debug 时广播收到 debug 条目', async () => {
+    const received = await collectBroadcasts(
+      (log) => {
+        log.debug('console broadcast debug')
+        log.info('console broadcast info')
+      },
+      { format: 'console', broadcast: true, level: 'debug' },
+    )
+    const msgs = received.map((e) => (e as { msg?: string }).msg)
+    expect(msgs).toContain('console broadcast debug')
+    expect(msgs).toContain('console broadcast info')
+  })
+
+  it('json 格式（默认广播）+ level: debug 时 stdout 与广播均收到 debug 条目', async () => {
+    const writes: Buffer[] = []
+    const spy = vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+      writes.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)))
+      return true
+    })
+
+    const received: unknown[] = []
+    const listener = (entry: unknown) => received.push(entry)
+    logBroadcaster.on('log', listener)
+    try {
+      const log = createLogger({ format: 'json', level: 'debug' })
+      log.debug('json default-broadcast debug')
+
+      await new Promise((r) => setTimeout(r, 50))
+      // stdout：debug 行以 JSON 形式出现
+      const stdoutText = Buffer.concat(writes).toString()
+      expect(stdoutText).toContain('"msg":"json default-broadcast debug"')
+      expect(stdoutText).toContain('"level":20')
+      // 广播收到 debug 条目
+      expect(
+        received.some((e) => (e as { msg?: string }).msg === 'json default-broadcast debug'),
+      ).toBe(true)
+    } finally {
+      logBroadcaster.off('log', listener)
+      spy.mockRestore()
+    }
+  })
+
+  it('level 过滤在 broadcast 双写下同样生效：warn 级别不出现在 debug 实例之上', async () => {
+    const received = await collectBroadcasts(
+      (log) => {
+        log.debug('should appear')
+        log.trace('should be filtered (trace < debug)')
+      },
+      { format: 'console', broadcast: true, level: 'debug' },
+    )
+    const msgs = received.map((e) => (e as { msg?: string }).msg)
+    expect(msgs).toContain('should appear')
+    expect(msgs).not.toContain('should be filtered (trace < debug)')
+  })
 })
 
 describe('windowsCompat 选项', () => {

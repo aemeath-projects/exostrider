@@ -480,6 +480,63 @@ describe('EventTypeHandlerMapping', () => {
     mapping.register(handler)
     expect(mapping.registeredCount).toBe(0)
   })
+
+  it('getAllHandlers 返回同一 matchConfig 的全部 handler（多播）', () => {
+    const first = makeHandler({
+      mappingType: 'event',
+      trigger: { matchConfig: { postType: 'notice', noticeType: 'group_increase' } },
+      handlerName: 'first',
+    })
+    const second = makeHandler({
+      mappingType: 'event',
+      trigger: { matchConfig: { postType: 'notice', noticeType: 'group_increase' } },
+      handlerName: 'second',
+    })
+    mapping.register(first)
+    mapping.register(second)
+
+    const results = mapping.getAllHandlers(
+      makeEventCtx({ postType: 'notice', noticeType: 'group_increase' }),
+    )
+    expect(results).toEqual([first, second])
+  })
+
+  it('getAllHandlers 排除不匹配的 handler，无匹配时返回空数组', () => {
+    const matching = makeHandler({
+      mappingType: 'event',
+      trigger: { matchConfig: { postType: 'message', messageType: 'group' } },
+      handlerName: 'matching',
+    })
+    const other = makeHandler({
+      mappingType: 'event',
+      trigger: { matchConfig: { postType: 'message', messageType: 'private' } },
+      handlerName: 'other',
+    })
+    mapping.register(matching)
+    mapping.register(other)
+
+    expect(
+      mapping.getAllHandlers(makeEventCtx({ postType: 'message', messageType: 'group' })),
+    ).toEqual([matching])
+    expect(mapping.getAllHandlers(makeEventCtx({ postType: 'notice' }))).toEqual([])
+  })
+
+  it('getHandler 保持返回首个匹配（兼容单播消费方）', () => {
+    const first = makeHandler({
+      mappingType: 'event',
+      trigger: { matchConfig: { postType: 'notice' } },
+      handlerName: 'first',
+    })
+    const second = makeHandler({
+      mappingType: 'event',
+      trigger: { matchConfig: { postType: 'notice' } },
+      handlerName: 'second',
+    })
+    mapping.register(first)
+    mapping.register(second)
+
+    expect(mapping.getHandler(makeEventCtx({ postType: 'notice' }))).toBe(first)
+  })
 })
 
 describe('CompositeHandlerMapping', () => {
@@ -639,5 +696,55 @@ describe('CompositeHandlerMapping', () => {
     expect(results.length).toBeGreaterThanOrEqual(2)
     // 按优先级升序
     expect(results[0].priority).toBeLessThanOrEqual(results[1].priority)
+  })
+
+  it('getAllHandlers 对同一 matchConfig 的多个 event handler 多播返回', () => {
+    const composite = new CompositeHandlerMapping('/')
+
+    const first = makeHandler({
+      mappingType: 'event',
+      trigger: { matchConfig: { postType: 'notice', noticeType: 'group_increase' } },
+      handlerName: 'user-sync',
+      priority: 20,
+    })
+    const second = makeHandler({
+      mappingType: 'event',
+      trigger: { matchConfig: { postType: 'notice', noticeType: 'group_increase' } },
+      handlerName: 'welcome',
+      priority: 10,
+    })
+    composite.register(first)
+    composite.register(second)
+
+    const ctx = makeEventCtx({ postType: 'notice', noticeType: 'group_increase' })
+    const results = composite.getAllHandlers(ctx)
+    expect(results).toHaveLength(2)
+    // 按 priority 升序，而非注册顺序
+    expect(results[0].handlerName).toBe('welcome')
+    expect(results[1].handlerName).toBe('user-sync')
+  })
+
+  it('getAllHandlers 多播结果仍受 scope 过滤', () => {
+    const composite = new CompositeHandlerMapping('/')
+
+    const groupOnly = makeHandler({
+      mappingType: 'event',
+      trigger: { matchConfig: { postType: 'message', messageType: 'group' } },
+      handlerName: 'group-only',
+      scope: 'group',
+    })
+    const allScopes = makeHandler({
+      mappingType: 'event',
+      trigger: { matchConfig: { postType: 'message', messageType: 'group' } },
+      handlerName: 'all-scopes',
+      scope: 'all',
+    })
+    composite.register(groupOnly)
+    composite.register(allScopes)
+
+    const ctx = makeEventCtx({ postType: 'message', messageType: 'group' })
+    ctx.scope = 'private'
+    const results = composite.getAllHandlers(ctx)
+    expect(results.map((h) => h.handlerName)).toEqual(['all-scopes'])
   })
 })

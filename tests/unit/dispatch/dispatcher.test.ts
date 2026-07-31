@@ -3,6 +3,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { Context } from '../../../src'
 import { CompositeHandlerMapping, EventDispatcher, FinishError } from '../../../src/dispatch'
 import type {
+  ContextConfig,
   HandlerInterceptor,
   HandlerMapping,
   HandlerMethod,
@@ -12,6 +13,7 @@ import type {
 interface SimpleEvent {
   text?: string
   type?: string
+  scope?: string
 }
 type SimpleApis = Record<string, unknown>
 type Ctx = Context<SimpleEvent, SimpleApis>
@@ -1047,6 +1049,161 @@ describe('EventDispatcher', () => {
       expect(handlerFn).toHaveBeenCalled()
       expect(afterCompletionError[0]).toBeInstanceOf(Error)
       expect(afterCompletionError[0]?.message).toBe('string post error')
+    })
+  })
+
+  describe('事件多播分发', () => {
+    /** 构造真实 CompositeHandlerMapping + 真实事件分发链路。 */
+    function makeMulticastDispatcher(
+      handlers: HandlerMethod[],
+      contextConfig?: ContextConfig<SimpleEvent, SimpleApis>,
+      interceptors?: HandlerInterceptor<SimpleEvent, SimpleApis>[],
+    ) {
+      const mapping = new CompositeHandlerMapping<SimpleEvent, SimpleApis>('/')
+      for (const handler of handlers) mapping.register(handler)
+      return new EventDispatcher<SimpleEvent, SimpleApis>({
+        mapping,
+        contextConfig: contextConfig ?? { textExtractor: (e) => e.text ?? '' },
+        interceptors,
+      })
+    }
+
+    function makeEventHandler(
+      fn: (ctx: Ctx) => Promise<void> | void,
+      overrides: Partial<HandlerMethod> = {},
+    ): HandlerMethod {
+      return makeHandlerMethod(fn, {
+        mappingType: 'event',
+        trigger: { matchConfig: { type: 'notice' } },
+        ...overrides,
+      })
+    }
+
+    it('同一 matchConfig 的多个 event handler 全部被调用', async () => {
+      const handlerA = vi.fn().mockResolvedValue(undefined)
+      const handlerB = vi.fn().mockResolvedValue(undefined)
+
+      const dispatcher = makeMulticastDispatcher([
+        makeEventHandler(handlerA, { handlerName: 'a' }),
+        makeEventHandler(handlerB, { handlerName: 'b' }),
+      ])
+
+      await dispatcher.dispatch({ type: 'notice' }, {})
+      expect(handlerA).toHaveBeenCalledOnce()
+      expect(handlerB).toHaveBeenCalledOnce()
+    })
+
+    it('多播 handler 按 priority 升序执行', async () => {
+      const order: string[] = []
+
+      const handlerA = makeEventHandler(
+        async () => {
+          order.push('a')
+        },
+        { handlerName: 'a', priority: 30 },
+      )
+      const handlerB = makeEventHandler(
+        async () => {
+          order.push('b')
+        },
+        { handlerName: 'b', priority: 10 },
+      )
+
+      const dispatcher = makeMulticastDispatcher([handlerA, handlerB])
+      await dispatcher.dispatch({ type: 'notice' }, {})
+      expect(order).toEqual(['b', 'a'])
+    })
+
+    it('多播中某一 handler 抛错时，后续 handler 仍执行（监听器隔离）', async () => {
+      const throwing = makeEventHandler(
+        async () => {
+          throw new Error('multicast boom')
+        },
+        { handlerName: 'boom' },
+      )
+      const healthy = vi.fn().mockResolvedValue(undefined)
+      const survivor = makeEventHandler(healthy, { handlerName: 'survivor' })
+
+      const dispatcher = makeMulticastDispatcher([throwing, survivor])
+      // dispatch 不 reject —— handler 异常被捕获并转入 afterCompletion
+      await expect(dispatcher.dispatch({ type: 'notice' }, {})).resolves.toBeUndefined()
+      expect(healthy).toHaveBeenCalledOnce()
+    })
+
+    it('多播 handler 抛错时 afterCompletion 收到对应 error', async () => {
+      const errors: (Error | undefined)[] = []
+      class ErrorCollector implements HandlerInterceptor<SimpleEvent, SimpleApis> {
+        async afterCompletion(_ctx: Ctx, _h: ResolvedHandler, error?: Error): Promise<void> {
+          errors.push(error)
+        }
+      }
+
+      const throwing = makeEventHandler(
+        async () => {
+          throw new Error('boom-1')
+        },
+        { handlerName: 'boom' },
+      )
+      const healthy = makeEventHandler(async () => {}, { handlerName: 'ok' })
+
+      const dispatcher = makeMulticastDispatcher([throwing, healthy], undefined, [
+        new ErrorCollector(),
+      ])
+      await dispatcher.dispatch({ type: 'notice' }, {})
+      expect(errors.some((e) => e instanceof Error && e.message === 'boom-1')).toBe(true)
+    })
+
+    it('跨 mapping 多播：event 与 command 同时命中时均执行', async () => {
+      const eventHandler = vi.fn().mockResolvedValue(undefined)
+      const commandHandler = vi.fn().mockResolvedValue(undefined)
+
+      const mapping = new CompositeHandlerMapping<SimpleEvent, SimpleApis>('/')
+      mapping.register(makeEventHandler(eventHandler, { handlerName: 'event' }))
+      mapping.register(
+        makeHandlerMethod(commandHandler, {
+          handlerName: 'command',
+          mappingType: 'command',
+          trigger: { cmd: 'hello', aliases: undefined },
+          priority: 10,
+        }),
+      )
+
+      const dispatcher = new EventDispatcher<SimpleEvent, SimpleApis>({
+        mapping,
+        contextConfig: { textExtractor: (e) => e.text ?? '' },
+      })
+
+      // 事件字段与命令文本同时满足
+      await dispatcher.dispatch({ type: 'notice', text: '/hello' }, {})
+      expect(eventHandler).toHaveBeenCalledOnce()
+      expect(commandHandler).toHaveBeenCalledOnce()
+    })
+
+    it('scope 过滤对多播结果生效（不匹配的 handler 不执行）', async () => {
+      const groupHandler = vi.fn().mockResolvedValue(undefined)
+      const allScopeHandler = vi.fn().mockResolvedValue(undefined)
+
+      const mapping = new CompositeHandlerMapping<SimpleEvent, SimpleApis>('/')
+      mapping.register(makeEventHandler(groupHandler, { handlerName: 'group', scope: 'group' }))
+      mapping.register(makeEventHandler(allScopeHandler, { handlerName: 'all', scope: 'all' }))
+
+      const dispatcher = new EventDispatcher<SimpleEvent, SimpleApis>({
+        mapping,
+        contextConfig: {
+          textExtractor: (e) => e.text ?? '',
+          scopeExtractor: (e) => e.scope,
+        },
+      })
+
+      // private 作用域：group handler 被过滤
+      await dispatcher.dispatch({ type: 'notice', scope: 'private' }, {})
+      expect(groupHandler).not.toHaveBeenCalled()
+      expect(allScopeHandler).toHaveBeenCalledOnce()
+
+      // group 作用域：两者都执行
+      await dispatcher.dispatch({ type: 'notice', scope: 'group' }, {})
+      expect(groupHandler).toHaveBeenCalledOnce()
+      expect(allScopeHandler).toHaveBeenCalledTimes(2)
     })
   })
 })

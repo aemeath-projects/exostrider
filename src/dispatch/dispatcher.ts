@@ -158,17 +158,11 @@ export class EventDispatcher<TEvent = unknown, TApis = unknown> {
 
   /** 获取所有匹配的处理器（按优先级排序）。 */
   private _getAllHandlers(ctx: ContextImpl<TEvent, TApis>): HandlerMethod[] {
-    // CompositeHandlerMapping 有 getAllHandlers 方法，其他 HandlerMapping 只有 getHandler
+    // mapping 实现 getAllHandlers（多播扩展点）时返回全部匹配，否则降级到单个 handler
     const mapping = this._mapping
-    if (
-      'getAllHandlers' in mapping &&
-      typeof (mapping as { getAllHandlers?: unknown }).getAllHandlers === 'function'
-    ) {
-      return (
-        mapping as { getAllHandlers: (ctx: ContextImpl<TEvent, TApis>) => HandlerMethod[] }
-      ).getAllHandlers(ctx)
+    if (typeof mapping.getAllHandlers === 'function') {
+      return [...mapping.getAllHandlers(ctx)]
     }
-    // 降级到单个 handler
     const handler = mapping.getHandler(ctx)
     return handler ? [handler] : []
   }

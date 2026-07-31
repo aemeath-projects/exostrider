@@ -40,6 +40,12 @@ export interface HandlerMethod {
 export interface HandlerMapping<TEvent = unknown, TApis = unknown> {
   readonly priority: number
   getHandler(ctx: Context<TEvent, TApis>): HandlerMethod | undefined
+  /**
+   * 多播扩展点：返回本 mapping 内全部匹配的 handler。
+   * 仅事件类 mapping 实现；命令类 mapping 不实现（保持单响应者语义）。
+   * CompositeHandlerMapping 优先调用本方法，缺失时回退 getHandler。
+   */
+  getAllHandlers?(ctx: Context<TEvent, TApis>): readonly HandlerMethod[]
 }
 
 /** 具体映射实现 */
@@ -268,6 +274,18 @@ export class EventTypeHandlerMapping<TEvent = unknown, TApis = unknown> implemen
     return undefined
   }
 
+  /**
+   * 返回全部匹配的 handler（发布/订阅语义）。
+   * 同一 matchConfig 允许注册多个 handler，事件触发时按注册顺序全部返回，
+   * 由 CompositeHandlerMapping 统一做 scope 过滤与 priority 排序。
+   */
+  getAllHandlers(ctx: Context<TEvent, TApis>): readonly HandlerMethod[] {
+    const event = ctx.event as Record<string, unknown>
+    return this._handlers
+      .filter(([config]) => Object.entries(config).every(([key, value]) => event[key] === value))
+      .map(([, handler]) => handler)
+  }
+
   get registeredCount(): number {
     return this._handlers.length
   }
@@ -364,12 +382,19 @@ export class CompositeHandlerMapping<TEvent = unknown, TApis = unknown> implemen
 
   /**
    * 获取所有匹配的处理器（按优先级排序），供 dispatcher 批量执行。
+   * 子 mapping 实现 getAllHandlers（多播）时返回其全部匹配，否则回退 getHandler。
    */
   getAllHandlers(ctx: Context<TEvent, TApis>): HandlerMethod[] {
     const results: HandlerMethod[] = []
     for (const mapping of this._allMappings) {
-      const handler = mapping.getHandler(ctx)
-      if (handler) {
+      const matched = mapping.getAllHandlers?.(ctx)
+      const handlers =
+        matched ??
+        ((): readonly HandlerMethod[] => {
+          const handler = mapping.getHandler(ctx)
+          return handler ? [handler] : []
+        })()
+      for (const handler of handlers) {
         // Scope 过滤
         if (handler.scope && handler.scope !== 'all' && handler.scope !== ctx.scope) {
           continue

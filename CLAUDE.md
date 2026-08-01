@@ -75,14 +75,15 @@ bootstrap 流程：
 
 **Dispatch** (`src/dispatch/`)
 - **全局单例**：`handlerRegistry`（`@Handler` 装饰器写入）。测试中每 `beforeEach` 需调用 `handlerRegistry.clear()`。
-- `CompositeHandlerMapping`：聚合 7 种子映射，按优先级顺序尝试匹配（command 10 → regex 20 → keyword 30 → startswith 40 → endswith 50 → fullmatch 60 → event 70）。`getAllHandlers` 返回所有命中处理器（供多播场景）。
+- `CompositeHandlerMapping`：聚合 7 种子映射，按优先级顺序尝试匹配（command 10 → regex 20 → keyword 30 → startswith 40 → endswith 50 → fullmatch 60 → event 70）。`getAllHandlers` 返回所有命中处理器（供多播场景）；`getAllMatched` 返回携带执行前副作用钩子的候选（如 Regex 匹配结果延迟写入 `ctx.regexMatch`），仅对通过 scope 过滤、真正执行的候选调用 `apply`。
 - `EventDispatcher`：拦截器链顺序为 —— 全局 preHandle → 声明式 preHandle → handler.method → 声明式 postHandle（逆序）→ 全局 postHandle（逆序）→ afterCompletion（始终，逆序）。`FinishError` 视为正常终止，不传 error 给 afterCompletion。
 - 路由装饰器：`@OnCommand`、`@OnKeyword`、`@OnRegex`、`@OnStartsWith`、`@OnEndsWith`、`@OnFullMatch`、`@OnEvent`。
 - 辅助装饰器：`@Permission(level)`、`@Scope(scope)`、`@Priority(n)` 设置路由元数据；`@Interceptor(cls, opts)` 声明式绑定拦截器（类级/方法级）；`@RequiresBotCapability('group_admin' | 'group_owner')` 声明 Bot 群权限要求。
 - **`@Scope` 生效前提**：`Context` 构造时从 `ContextConfig.scopeExtractor(event)` 提取 `ctx.scope`；宿主若不配置 `scopeExtractor`，`ctx.scope` 恒为 `undefined`，所有非 `'all'` scope 的 handler 会在 `CompositeHandlerMapping` 层被静默跳过（无日志、无报错）。
 
 **Session** (`src/session/`)
-- `SessionManager<TContext>`：每个 key 维护一个活跃会话（由 `LockProvider` 互斥），含超时自动取消。接收 `processMessage` 时先检测 cancelCommands，再转发给 `StateMachine`。
+- `SessionManager<TContext>`：会话状态（类型、当前步骤、已收集数据）外置于 `SessionStore`（默认 `InMemorySessionStore`），是唯一事实源，进程内不保留会话状态；仅存超时定时器与最近交互上下文两类易失附属物。`start()` 返回 `'started' | 'rejected'`（同 key 已有活跃会话被拒绝）；`processMessage` 按记录中 `sessionType` 经 `registerSession()` 注册的重建工厂即时重建会话实例与状态机，`restoreState()` 恢复步骤后继续处理，再写回新状态。`LockProvider` 保证同 key 互斥。
+- 会话参数持久化：子类实现 `serializeParams()`/`restoreParams()`，跨消息重建时恢复构造期传入的业务参数（如踢人确认会话的目标 QQ）。
 - `StateMachine<TContext>`：有限状态机，`StateDefinition` 包含 `onEnter`/`onExit`/`onInput`，`onInput` 返回 `{ finished, nextState, data }`。
 - 会话构建支持两种方式：`buildStates()` 配置式（优先）或装饰器 DSL。
 

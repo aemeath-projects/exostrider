@@ -81,9 +81,13 @@ export class Context<TEvent = unknown, TApis = unknown> {
   /**
    * 向当前会话发送回复。
    * 依赖 ContextConfig.replyHandler，未配置时为空操作。
+   *
+   * 返回类型为 `unknown` 而非 `void`：子类覆盖时可以返回平台相关的结果
+   * （如 OneBot 的 message_id），同时保持与基类签名的兼容。
    */
-  async reply(content: unknown): Promise<void> {
+  async reply(content: unknown): Promise<unknown> {
     await this._config.replyHandler?.(this, content)
+    return undefined
   }
 
   /**

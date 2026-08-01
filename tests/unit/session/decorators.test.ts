@@ -19,14 +19,18 @@ import {
 
 describe('@interactiveSession', () => {
   it('在类上附加 SESSION_META_KEY 元数据', () => {
-    class FeedbackSession extends InteractiveSession {}
+    class FeedbackSession extends InteractiveSession {
+      readonly sessionType = 'feedbacksession'
+    }
     interactiveSession({ name: 'feedback', description: '用户反馈' })(FeedbackSession)
     const meta = (FeedbackSession as unknown as Record<string, unknown>)[SESSION_META_KEY]
     expect(meta).toEqual({ name: 'feedback', description: '用户反馈' })
   })
 
   it('不带 description 时 description 为 undefined', () => {
-    class MySession extends InteractiveSession {}
+    class MySession extends InteractiveSession {
+      readonly sessionType = 'mysession'
+    }
     interactiveSession({ name: 'my_session' })(MySession)
     const meta = (MySession as unknown as Record<string, unknown>)[SESSION_META_KEY] as Record<
       string,
@@ -122,7 +126,9 @@ describe('装饰器组合使用', () => {
   })
 
   it('@interactiveSession + @state 在不同函数/类上独立附加', () => {
-    class TestSession extends InteractiveSession {}
+    class TestSession extends InteractiveSession {
+      readonly sessionType = 'testsession'
+    }
     function enterState(_ctx: SessionContext): Promise<void> {
       return Promise.resolve()
     }

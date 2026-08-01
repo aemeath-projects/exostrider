@@ -25,4 +25,6 @@ export type { SessionClassMeta, StateMethMeta, InputMethMeta, ExitMethMeta } fro
 export { interactiveSession, state, onInput, onExit } from './decorators'
 export type { InteractiveSessionOptions, StateDecoratorOptions } from './decorators'
 export { SessionManager } from './manager'
-export type { SessionManagerOptions } from './manager'
+export type { SessionManagerOptions, SessionFactory, SessionStartResult } from './manager'
+export { InMemorySessionStore } from './store'
+export type { SessionRecord, SessionStore } from './store'

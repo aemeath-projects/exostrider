@@ -16,7 +16,9 @@ import type { StateDefinition } from '../../../src/session'
 describe('InteractiveSession 基类', () => {
   describe('buildStates()', () => {
     it('默认实现返回空数组', () => {
-      class MySession extends InteractiveSession {}
+      class MySession extends InteractiveSession {
+        readonly sessionType = 'mysession'
+      }
       const session = new MySession()
       expect(session.buildStates()).toEqual([])
     })
@@ -25,6 +27,7 @@ describe('InteractiveSession 基类', () => {
       const customState: StateDefinition = { id: 'ask' }
 
       class MySession extends InteractiveSession {
+        readonly sessionType = 'mysession'
         override buildStates(): StateDefinition[] {
           return [customState]
         }
@@ -37,31 +40,41 @@ describe('InteractiveSession 基类', () => {
 
   describe('生命周期钩子（均为可选）', () => {
     it('onStart 默认不定义（可选重写）', () => {
-      class MySession extends InteractiveSession {}
+      class MySession extends InteractiveSession {
+        readonly sessionType = 'mysession'
+      }
       const session = new MySession()
       expect(session.onStart).toBeUndefined()
     })
 
     it('onFinish 默认不定义（可选重写）', () => {
-      class MySession extends InteractiveSession {}
+      class MySession extends InteractiveSession {
+        readonly sessionType = 'mysession'
+      }
       const session = new MySession()
       expect(session.onFinish).toBeUndefined()
     })
 
     it('onCancel 默认不定义（可选重写）', () => {
-      class MySession extends InteractiveSession {}
+      class MySession extends InteractiveSession {
+        readonly sessionType = 'mysession'
+      }
       const session = new MySession()
       expect(session.onCancel).toBeUndefined()
     })
 
     it('onTimeout 默认不定义（可选重写）', () => {
-      class MySession extends InteractiveSession {}
+      class MySession extends InteractiveSession {
+        readonly sessionType = 'mysession'
+      }
       const session = new MySession()
       expect(session.onTimeout).toBeUndefined()
     })
 
     it('onError 默认不定义（可选重写）', () => {
-      class MySession extends InteractiveSession {}
+      class MySession extends InteractiveSession {
+        readonly sessionType = 'mysession'
+      }
       const session = new MySession()
       expect(session.onError).toBeUndefined()
     })
@@ -71,6 +84,7 @@ describe('InteractiveSession 基类', () => {
       const startFn = vi.fn().mockResolvedValue(undefined)
 
       class MySession extends InteractiveSession {
+        readonly sessionType = 'mysession'
         override async onStart(_ctx: SessionContext): Promise<void> {
           startFn(_ctx)
         }
@@ -84,13 +98,16 @@ describe('InteractiveSession 基类', () => {
 
   describe('buildStatesFromDecorators()', () => {
     it('无装饰器时返回空数组', () => {
-      class MySession extends InteractiveSession {}
+      class MySession extends InteractiveSession {
+        readonly sessionType = 'mysession'
+      }
       const session = new MySession()
       expect(buildStatesFromDecorators(session)).toEqual([])
     })
 
     it('从 @state 装饰的方法构建状态', () => {
       class MySession extends InteractiveSession {
+        readonly sessionType = 'mysession'
         async askName(_ctx: SessionContext): Promise<void> {}
       }
 
@@ -105,6 +122,7 @@ describe('InteractiveSession 基类', () => {
 
     it('从 @onInput 装饰的方法关联 onInput', () => {
       class MySession extends InteractiveSession {
+        readonly sessionType = 'mysession'
         async askName(_ctx: SessionContext): Promise<void> {}
         async handleInput(_ctx: SessionContext, _input: string) {
           return { finished: true }
@@ -121,6 +139,7 @@ describe('InteractiveSession 基类', () => {
 
     it('从 @onExit 装饰的方法关联 onExit', () => {
       class MySession extends InteractiveSession {
+        readonly sessionType = 'mysession'
         async askName(_ctx: SessionContext): Promise<void> {}
         async cleanup(_ctx: SessionContext): Promise<void> {}
       }
@@ -134,7 +153,9 @@ describe('InteractiveSession 基类', () => {
     })
 
     it('定义多个初始状态时抛出 Error', () => {
-      class MySession extends InteractiveSession {}
+      class MySession extends InteractiveSession {
+        readonly sessionType = 'mysession'
+      }
       const session = new MySession()
 
       function first() {
@@ -157,7 +178,9 @@ describe('InteractiveSession 基类', () => {
     })
 
     it('多个状态时非初始状态也被包含在结果中', () => {
-      class MySession extends InteractiveSession {}
+      class MySession extends InteractiveSession {
+        readonly sessionType = 'mysession'
+      }
       const session = new MySession()
 
       function askName() {
@@ -183,7 +206,9 @@ describe('InteractiveSession 基类', () => {
     })
 
     it('使用函数调用风格的 @state 装饰器', () => {
-      class MySession extends InteractiveSession {}
+      class MySession extends InteractiveSession {
+        readonly sessionType = 'mysession'
+      }
       const session = new MySession()
 
       // 使用装饰器函数（非语法糖，模拟 oxc 环境）
@@ -204,7 +229,9 @@ describe('InteractiveSession 基类', () => {
     })
 
     it('多状态均未设置 initial:true 时，首个被装饰的状态自动成为初始状态', () => {
-      class MySession extends InteractiveSession {}
+      class MySession extends InteractiveSession {
+        readonly sessionType = 'mysession'
+      }
       const session = new MySession()
 
       function askName() {
@@ -231,7 +258,7 @@ describe('InteractiveSession 基类', () => {
 
     it('构建状态时忽略原型上的 getter 属性', () => {
       class MySession extends InteractiveSession {
-        // eslint-disable-next-line @typescript-eslint/class-literal-property-style -- 故意使用 getter 以测试非函数属性过滤
+        readonly sessionType = 'mysession' // eslint-disable-next-line @typescript-eslint/class-literal-property-style -- 故意使用 getter 以测试非函数属性过滤
         get version() {
           return '1.0'
         }
@@ -254,7 +281,9 @@ describe('InteractiveSession 基类', () => {
     })
 
     it('构建状态时忽略原型上的非函数值属性', () => {
-      class MySession extends InteractiveSession {}
+      class MySession extends InteractiveSession {
+        readonly sessionType = 'mysession'
+      }
       const session = new MySession()
       const proto = Object.getPrototypeOf(session) as Record<string, unknown>
 

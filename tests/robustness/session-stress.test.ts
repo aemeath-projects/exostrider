@@ -9,6 +9,7 @@ import type { SessionContext, StateDefinition } from '../../src/session'
 
 /** 简单的一步结束会话（输入 'done' 后结束）。 */
 class SimpleSession extends InteractiveSession<{ done: boolean }> {
+  readonly sessionType = 'simplesession'
   override buildStates(): StateDefinition[] {
     return [
       {
@@ -24,6 +25,7 @@ class SimpleSession extends InteractiveSession<{ done: boolean }> {
 
 /** 永不结束的会话（需手动取消）。 */
 class NeverEndSession extends InteractiveSession {
+  readonly sessionType = 'neverendsession'
   override buildStates(): StateDefinition[] {
     return [{ id: 'waiting' }]
   }
@@ -48,9 +50,9 @@ describe('会话并发压力测试', () => {
     )
 
     for (let i = 0; i < 20; i++) {
-      expect(manager.isActive(`key-${i}`)).toBe(true)
+      expect(await manager.isActive(`key-${i}`)).toBe(true)
     }
-    expect(manager.getActiveCount()).toBe(20)
+    expect(await manager.getActiveCount()).toBe(20)
   })
 
   it('同一 key 并发启动两次，只有一个会话活跃', async () => {
@@ -61,8 +63,8 @@ describe('会话并发压力测试', () => {
       manager.start(new SimpleSession(), 'same-key'),
     ])
 
-    expect(manager.isActive('same-key')).toBe(true)
-    expect(manager.getActiveCount()).toBe(1)
+    expect(await manager.isActive('same-key')).toBe(true)
+    expect(await manager.getActiveCount()).toBe(1)
   })
 
   it('50 个并发会话均可正常接收消息', async () => {
@@ -85,27 +87,27 @@ describe('会话并发压力测试', () => {
     await Promise.all(
       Array.from({ length: 50 }, (_, i) => manager.start(new SimpleSession(), `key-${i}`)),
     )
-    expect(manager.getActiveCount()).toBe(50)
+    expect(await manager.getActiveCount()).toBe(50)
 
     await Promise.all(
       Array.from({ length: 50 }, (_, i) => manager.processMessage(`key-${i}`, 'done')),
     )
 
-    expect(manager.getActiveCount()).toBe(0)
+    expect(await manager.getActiveCount()).toBe(0)
   })
 
   it('cancel 后会话不再活跃，且可重新启动', async () => {
     const manager = makeManager()
 
     await manager.start(new NeverEndSession(), 'cleanup-key')
-    expect(manager.isActive('cleanup-key')).toBe(true)
+    expect(await manager.isActive('cleanup-key')).toBe(true)
 
     await manager.cancel('cleanup-key')
-    expect(manager.isActive('cleanup-key')).toBe(false)
+    expect(await manager.isActive('cleanup-key')).toBe(false)
 
     // 取消后应可重新启动
     await manager.start(new SimpleSession(), 'cleanup-key')
-    expect(manager.isActive('cleanup-key')).toBe(true)
+    expect(await manager.isActive('cleanup-key')).toBe(true)
   })
 
   it('cancelAll 清除所有活跃会话', async () => {
@@ -114,10 +116,10 @@ describe('会话并发压力测试', () => {
     await Promise.all(
       Array.from({ length: 10 }, (_, i) => manager.start(new NeverEndSession(), `key-${i}`)),
     )
-    expect(manager.getActiveCount()).toBe(10)
+    expect(await manager.getActiveCount()).toBe(10)
 
     await manager.cancelAll()
-    expect(manager.getActiveCount()).toBe(0)
+    expect(await manager.getActiveCount()).toBe(0)
   })
 
   it('超时后 onTimeout 被调用，会话自动清理', async () => {
@@ -125,6 +127,7 @@ describe('会话并发压力测试', () => {
     const timeoutSpy = vi.fn()
 
     class TimeoutSession extends InteractiveSession {
+      readonly sessionType = 'timeoutsession'
       override buildStates(): StateDefinition[] {
         return [{ id: 'waiting' }]
       }
@@ -136,13 +139,13 @@ describe('会话并发压力测试', () => {
     const manager = makeManager(1) // 1 秒超时
 
     await manager.start(new TimeoutSession(), 'timeout-key')
-    expect(manager.isActive('timeout-key')).toBe(true)
+    expect(await manager.isActive('timeout-key')).toBe(true)
 
     // 推进 2 秒，触发超时
     await vi.advanceTimersByTimeAsync(2000)
 
     expect(timeoutSpy).toHaveBeenCalledOnce()
-    expect(manager.isActive('timeout-key')).toBe(false)
+    expect(await manager.isActive('timeout-key')).toBe(false)
   })
 
   it('多会话分别超时，各自独立清理', async () => {
@@ -150,6 +153,7 @@ describe('会话并发压力测试', () => {
     const timeoutKeys: string[] = []
 
     class TrackTimeoutSession extends InteractiveSession {
+      readonly sessionType = 'tracktimeoutsession'
       constructor(private readonly sessionKey: string) {
         super()
       }
@@ -172,7 +176,7 @@ describe('会话并发压力测试', () => {
     await vi.advanceTimersByTimeAsync(2000)
 
     expect(timeoutKeys).toHaveLength(5)
-    expect(manager.getActiveCount()).toBe(0)
+    expect(await manager.getActiveCount()).toBe(0)
   })
 
   it('processMessage 对不存在的 key 返回 false', async () => {
@@ -185,6 +189,7 @@ describe('会话并发压力测试', () => {
     const cancelSpy = vi.fn()
 
     class CancelHookSession extends InteractiveSession {
+      readonly sessionType = 'cancelhooksession'
       override buildStates(): StateDefinition[] {
         return [{ id: 'waiting' }]
       }
@@ -198,13 +203,14 @@ describe('会话并发压力测试', () => {
     await manager.cancel('cancel-key')
 
     expect(cancelSpy).toHaveBeenCalledOnce()
-    expect(manager.isActive('cancel-key')).toBe(false)
+    expect(await manager.isActive('cancel-key')).toBe(false)
   })
 
   it('onFinish 钩子在会话完成时被调用，并传递正确数据', async () => {
     const finishSpy = vi.fn()
 
     class FinishHookSession extends InteractiveSession<{ value: number }> {
+      readonly sessionType = 'finishhooksession'
       override buildStates(): StateDefinition[] {
         return [
           {
@@ -228,7 +234,7 @@ describe('会话并发压力测试', () => {
     await manager.processMessage('finish-key', '42')
 
     expect(finishSpy).toHaveBeenCalledWith({ value: 42 })
-    expect(manager.isActive('finish-key')).toBe(false)
+    expect(await manager.isActive('finish-key')).toBe(false)
   })
 
   it('并发取消不同 key，所有会话均被清理', async () => {
@@ -238,11 +244,11 @@ describe('会话并发压力测试', () => {
     await Promise.all(
       Array.from({ length: N }, (_, i) => manager.start(new NeverEndSession(), `key-${i}`)),
     )
-    expect(manager.getActiveCount()).toBe(N)
+    expect(await manager.getActiveCount()).toBe(N)
 
     await Promise.all(Array.from({ length: N }, (_, i) => manager.cancel(`key-${i}`)))
 
-    expect(manager.getActiveCount()).toBe(0)
+    expect(await manager.getActiveCount()).toBe(0)
   })
 
   it('同一 key 的 processMessage 与 cancel 并发竞争，最终状态一致', async () => {
@@ -260,13 +266,14 @@ describe('会话并发压力测试', () => {
     // 所有操作应完成（部分可能因会话已取消而返回 false）
     expect(results.every((r) => r.status === 'fulfilled')).toBe(true)
     // 最终状态：会话不再活跃
-    expect(manager.isActive('race-key')).toBe(false)
+    expect(await manager.isActive('race-key')).toBe(false)
   })
 
   it('并发 processMessage 到同一 key，消息被依次处理不丢失', async () => {
     const received: string[] = []
 
     class CountingSession extends InteractiveSession<{ messages: string[] }> {
+      readonly sessionType = 'countingsession'
       override buildStates(): StateDefinition[] {
         return [
           {
@@ -300,9 +307,9 @@ describe('会话并发压力测试', () => {
     for (let i = 0; i < N; i++) {
       const key = `cycle-key-${i % 3}` // 3 个 key 循环复用
       await manager.start(new SimpleSession(), key)
-      expect(manager.isActive(key)).toBe(true)
+      expect(await manager.isActive(key)).toBe(true)
       await manager.cancel(key)
-      expect(manager.isActive(key)).toBe(false)
+      expect(await manager.isActive(key)).toBe(false)
     }
   })
 
@@ -317,21 +324,22 @@ describe('会话并发压力测试', () => {
       manager.start(new NeverEndSession(), 'single-key'),
     ])
 
-    expect(manager.getActiveCount()).toBe(1)
-    expect(manager.isActive('single-key')).toBe(true)
+    expect(await manager.getActiveCount()).toBe(1)
+    expect(await manager.isActive('single-key')).toBe(true)
 
     // Cancel 后重新 start
     await manager.cancel('single-key')
-    expect(manager.isActive('single-key')).toBe(false)
+    expect(await manager.isActive('single-key')).toBe(false)
 
     await manager.start(new SimpleSession(), 'single-key')
-    expect(manager.isActive('single-key')).toBe(true)
+    expect(await manager.isActive('single-key')).toBe(true)
   })
 
   it('同一 key 高频率 processMessage 并发下消息依次处理不丢失', async () => {
     const received: string[] = []
 
     class SeqSession extends InteractiveSession<{ messages: string[] }> {
+      readonly sessionType = 'seqsession'
       override buildStates(): StateDefinition[] {
         return [
           {
@@ -356,7 +364,7 @@ describe('会话并发压力测试', () => {
     )
 
     expect(results.every((r) => r.status === 'fulfilled')).toBe(true)
-    expect(manager.isActive('high-freq')).toBe(false)
+    expect(await manager.isActive('high-freq')).toBe(false)
   })
 
   it('同一 3 个 key 快速 start-cancel 100 次循环，活跃数稳定', async () => {
@@ -366,9 +374,9 @@ describe('会话并发压力测试', () => {
     for (let i = 0; i < N; i++) {
       const key = `cycle-${i % 3}`
       await manager.start(new SimpleSession(), key)
-      expect(manager.isActive(key)).toBe(true)
+      expect(await manager.isActive(key)).toBe(true)
       await manager.cancel(key)
-      expect(manager.isActive(key)).toBe(false)
+      expect(await manager.isActive(key)).toBe(false)
     }
   })
 
@@ -380,13 +388,13 @@ describe('会话并发压力测试', () => {
     await Promise.all(
       Array.from({ length: N }, (_, i) => manager.start(new NeverEndSession(), `rc-${i}`)),
     )
-    expect(manager.getActiveCount()).toBe(N)
+    expect(await manager.getActiveCount()).toBe(N)
 
     // 前一半手动取消
     await Promise.all(Array.from({ length: N / 2 }, (_, i) => manager.cancel(`rc-${i}`)))
 
     // 后一半等待超时
     await vi.advanceTimersByTimeAsync(3000)
-    expect(manager.getActiveCount()).toBe(0)
+    expect(await manager.getActiveCount()).toBe(0)
   })
 })

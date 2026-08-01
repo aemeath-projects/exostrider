@@ -17,12 +17,6 @@ export interface LockProvider {
    * @param key 锁的唯一标识。
    */
   release(key: string): Promise<void>
-
-  /**
-   * 清理匹配 pattern 的所有锁。
-   * @param pattern 支持末尾 `*` 通配符。
-   */
-  cleanup(pattern: string): Promise<void>
 }
 
 /** 基于内存的锁提供者实现。 */
@@ -39,12 +33,5 @@ export class InMemoryLockProvider implements LockProvider {
 
   async release(key: string): Promise<void> {
     this._locks.delete(key)
-  }
-
-  async cleanup(pattern: string): Promise<void> {
-    const prefix = pattern.replace(/\*$/, '')
-    for (const key of this._locks.keys()) {
-      if (key.startsWith(prefix)) this._locks.delete(key)
-    }
   }
 }

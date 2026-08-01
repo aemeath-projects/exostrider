@@ -53,20 +53,6 @@ describe('InMemoryLockProvider', () => {
     expect(result).toBe(false)
   })
 
-  it('cleanup 清理匹配前缀的所有 key', async () => {
-    await provider.acquire('session:user:1', 5000)
-    await provider.acquire('session:user:2', 5000)
-    await provider.acquire('other:key', 5000)
-
-    await provider.cleanup('session:*')
-
-    // session:user:1 和 session:user:2 应被清理
-    expect(await provider.acquire('session:user:1', 5000)).toBe(true)
-    expect(await provider.acquire('session:user:2', 5000)).toBe(true)
-    // other:key 应保留
-    expect(await provider.acquire('other:key', 5000)).toBe(false)
-  })
-
   it('不同 key 之间互不影响', async () => {
     await provider.acquire('key-a', 5000)
     const resultB = await provider.acquire('key-b', 5000)

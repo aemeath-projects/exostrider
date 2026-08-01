@@ -11,7 +11,7 @@ import { Context as ContextImpl } from './context'
 import type { InterceptorEntry } from './decorators'
 import { FinishError } from './errors'
 import type { DispatchInterceptor, HandlerInterceptor, ResolvedHandler } from './interceptor'
-import type { HandlerMapping, HandlerMethod } from './mapping'
+import type { HandlerMapping, HandlerMethod, MatchedHandler } from './mapping'
 
 /** EventDispatcher 构造选项。 */
 export interface EventDispatcherOptions<TEvent, TApis> {
@@ -59,7 +59,8 @@ export interface EventDispatcherOptions<TEvent, TApis> {
  *   e. 全局 postHandle（逆序）
  *   f. afterCompletion（始终，逆序）
  *
- *   FinishError 视为正常流程终止，afterCompletion 不传 error。
+ *   FinishError 视为正常流程终止：跳过当前 handler 的 postHandle 并**阻断后续
+ *   所有 handler 的执行**（跨 handler 阻断），afterCompletion 不传 error。
  *   其他错误：afterCompletion 传 error。
  */
 export class EventDispatcher<TEvent = unknown, TApis = unknown> {
@@ -122,9 +123,17 @@ export class EventDispatcher<TEvent = unknown, TApis = unknown> {
     }
 
     // 获取所有匹配的处理器（可能为空，dispatch 级拦截器仍需走完 postHandle/afterCompletion）
-    const handlers = this._getAllHandlers(ctx)
-    for (const handler of handlers) {
-      await this._runHandlerWithInterceptors(ctx, handler)
+    const matchedHandlers = this._getAllMatched(ctx)
+    for (const matched of matchedHandlers) {
+      // 执行前应用候选携带的副作用（如 Regex mapping 延迟写入 regexMatch）
+      matched.apply?.(ctx)
+      const finished = await this._runHandlerWithInterceptors(ctx, matched.handler)
+      if (finished) {
+        this._logger?.debug(
+          `handler "${matched.handler.handlerName}" 以 FinishError 终结，阻断后续 handler`,
+        )
+        break
+      }
     }
 
     // dispatch 级拦截器 postHandle（逆序）
@@ -156,27 +165,34 @@ export class EventDispatcher<TEvent = unknown, TApis = unknown> {
     }
   }
 
-  /** 获取所有匹配的处理器（按优先级排序）。 */
-  private _getAllHandlers(ctx: ContextImpl<TEvent, TApis>): HandlerMethod[] {
-    // mapping 实现 getAllHandlers（多播扩展点）时返回全部匹配，否则降级到单个 handler
+  /** 获取所有匹配候选（按优先级排序，携带执行前副作用钩子）。 */
+  private _getAllMatched(ctx: ContextImpl<TEvent, TApis>): MatchedHandler<TEvent, TApis>[] {
     const mapping = this._mapping
+    if (typeof mapping.getAllMatched === 'function') {
+      return [...mapping.getAllMatched(ctx)]
+    }
     if (typeof mapping.getAllHandlers === 'function') {
-      return [...mapping.getAllHandlers(ctx)]
+      return mapping.getAllHandlers(ctx).map((handler) => ({ handler }))
     }
     const handler = mapping.getHandler(ctx)
-    return handler ? [handler] : []
+    return handler ? [{ handler }] : []
   }
 
-  /** 为单个 handler 运行完整的拦截器链（全局 + 声明式）。 */
+  /**
+   * 为单个 handler 运行完整的拦截器链。
+   *
+   * @returns true 表示 handler 以 FinishError 正常终结（调用方应阻断后续 handler）。
+   */
   private async _runHandlerWithInterceptors(
     ctx: ContextImpl<TEvent, TApis>,
     handler: HandlerMethod,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const resolvedHandler: ResolvedHandler = {
       instance: handler.instance,
       methodName: handler.methodName,
       handlerName: handler.handlerName,
       priority: handler.priority,
+      permission: handler.permission,
       requiredBotCapability: handler.requiredBotCapability,
     }
 
@@ -196,7 +212,7 @@ export class EventDispatcher<TEvent = unknown, TApis = unknown> {
           await this._runAfterCompletion(executedGlobal, ctx, resolvedHandler, undefined)
           // 声明式拦截器 preHandle 未执行，afterCompletion 不应调用（传空列表）
           await this._runAfterCompletion([], ctx, resolvedHandler, undefined)
-          return
+          return false
         }
       } catch (err) {
         handlerError = err instanceof Error ? err : new Error(String(err))
@@ -205,7 +221,7 @@ export class EventDispatcher<TEvent = unknown, TApis = unknown> {
         await this._runAfterCompletion(executedGlobal, ctx, resolvedHandler, handlerError)
         // 声明式拦截器 preHandle 未执行，afterCompletion 不应调用（传空列表）
         await this._runAfterCompletion([], ctx, resolvedHandler, handlerError)
-        return
+        return false
       }
     }
 
@@ -231,10 +247,11 @@ export class EventDispatcher<TEvent = unknown, TApis = unknown> {
     if (declBlocked || handlerError !== undefined) {
       await this._runAfterCompletion(executedGlobal, ctx, resolvedHandler, handlerError)
       await this._runAfterCompletion(executedDecl, ctx, resolvedHandler, handlerError)
-      return
+      return false
     }
 
     // 调用处理器方法
+    let finished = false
     try {
       const instance = handler.instance
       const methodName = handler.methodName
@@ -269,7 +286,8 @@ export class EventDispatcher<TEvent = unknown, TApis = unknown> {
       }
     } catch (err) {
       if (err instanceof FinishError) {
-        // 正常流程终止，不视为错误，handlerError 保持 undefined
+        // 正常流程终结：跳过当前 handler 的 postHandle，并通知调用方阻断后续 handler
+        finished = true
       } else {
         handlerError = err instanceof Error ? err : new Error(String(err))
         this._logger?.error(
@@ -281,6 +299,7 @@ export class EventDispatcher<TEvent = unknown, TApis = unknown> {
     // afterCompletion（始终执行，全局逆序，声明式逆序）
     await this._runAfterCompletion(this._interceptors, ctx, resolvedHandler, handlerError)
     await this._runAfterCompletion(declInterceptors, ctx, resolvedHandler, handlerError)
+    return finished
   }
 
   /** 批量执行 afterCompletion（逆序，忽略内部错误）。 */

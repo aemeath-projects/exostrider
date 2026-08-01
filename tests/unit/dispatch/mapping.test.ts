@@ -674,6 +674,188 @@ describe('CompositeHandlerMapping', () => {
     expect(results).toHaveLength(2)
   })
 
+  // 同一子 mapping 内的多候选不得互相遮蔽。旧实现每个子 mapping 只返回
+  // 首个命中，首个被 scope 过滤拒绝后整个 mapping 的其余候选一并丢失。
+  describe('多候选不遮蔽（同一子 mapping 内）', () => {
+    it('keyword：首个候选被 scope 拒绝时，同 mapping 内其余候选仍返回', () => {
+      const composite = new CompositeHandlerMapping('/')
+
+      const rejected = makeHandler({
+        handlerName: 'private-only',
+        mappingType: 'keyword',
+        trigger: { keywords: new Set(['hello']) },
+        scope: 'private',
+        priority: 10,
+      })
+      const survivor = makeHandler({
+        handlerName: 'group-ok',
+        mappingType: 'keyword',
+        trigger: { keywords: new Set(['hello']) },
+        scope: 'group',
+        priority: 20,
+      })
+      composite.register(rejected)
+      composite.register(survivor)
+
+      const ctx = makeCtx('hello world')
+      ctx.scope = 'group'
+
+      const results = composite.getAllHandlers(ctx)
+      expect(results).toHaveLength(1)
+      expect(results[0].handlerName).toBe('group-ok')
+    })
+
+    it('startswith：同前缀的多个候选全部返回，不因先注册者遮蔽', () => {
+      const composite = new CompositeHandlerMapping('/')
+
+      composite.register(
+        makeHandler({ handlerName: 'first', mappingType: 'startswith', trigger: { prefix: '!' } }),
+      )
+      composite.register(
+        makeHandler({ handlerName: 'second', mappingType: 'startswith', trigger: { prefix: '!' } }),
+      )
+
+      const results = composite.getAllHandlers(makeCtx('!ping'))
+      expect(results.map((h) => h.handlerName)).toEqual(['first', 'second'])
+    })
+
+    it('endswith：同后缀的多个候选全部返回', () => {
+      const composite = new CompositeHandlerMapping('/')
+
+      composite.register(
+        makeHandler({ handlerName: 'a', mappingType: 'endswith', trigger: { suffix: '？' } }),
+      )
+      composite.register(
+        makeHandler({ handlerName: 'b', mappingType: 'endswith', trigger: { suffix: '？' } }),
+      )
+
+      const results = composite.getAllHandlers(makeCtx('在吗？'))
+      expect(results.map((h) => h.handlerName)).toEqual(['a', 'b'])
+    })
+
+    it('regex：多个正则候选全部返回，被 scope 拒绝者不遮蔽其余', () => {
+      const composite = new CompositeHandlerMapping('/')
+
+      composite.register(
+        makeHandler({
+          handlerName: 'rejected',
+          mappingType: 'regex',
+          trigger: { compiledPattern: /ping/ },
+          scope: 'private',
+          priority: 10,
+        }),
+      )
+      composite.register(
+        makeHandler({
+          handlerName: 'survivor',
+          mappingType: 'regex',
+          trigger: { compiledPattern: /ping/ },
+          scope: 'group',
+          priority: 20,
+        }),
+      )
+
+      const ctx = makeCtx('ping')
+      ctx.scope = 'group'
+
+      const results = composite.getAllHandlers(ctx)
+      expect(results.map((h) => h.handlerName)).toEqual(['survivor'])
+    })
+  })
+
+  // 副作用隔离：regexMatch 的写入延迟到 dispatcher 执行候选前（apply 钩子），
+  // 匹配阶段不污染 ctx——被 scope 拒绝的候选不留下 regexMatch。
+  describe('getAllMatched 副作用延迟（regexMatch）', () => {
+    it('匹配阶段不写 ctx.regexMatch，需显式 apply 后才可见', () => {
+      const composite = new CompositeHandlerMapping('/')
+      composite.register(
+        makeHandler({ mappingType: 'regex', trigger: { compiledPattern: /^ping (\w+)$/ } }),
+      )
+
+      const ctx = makeCtx('ping abc')
+      const matched = composite.getAllMatched(ctx)
+
+      expect(matched).toHaveLength(1)
+      // 收集阶段 ctx 未被污染（regexMatch 初值为 null）
+      expect(ctx.regexMatch).toBeNull()
+
+      matched[0].apply?.(ctx)
+      expect(ctx.regexMatch?.[1]).toBe('abc')
+    })
+
+    it('被 scope 拒绝的正则候选不写入 regexMatch', () => {
+      const composite = new CompositeHandlerMapping('/')
+      composite.register(
+        makeHandler({
+          mappingType: 'regex',
+          trigger: { compiledPattern: /^only-private$/ },
+          scope: 'private',
+        }),
+      )
+
+      const ctx = makeCtx('only-private')
+      ctx.scope = 'group'
+
+      // 候选被 scope 过滤掉，且 ctx 上不留下匹配结果（旧实现会在此留下 regexMatch）
+      expect(composite.getAllMatched(ctx)).toHaveLength(0)
+      expect(ctx.regexMatch).toBeNull()
+    })
+
+    it('多个正则候选各自携带自己的 match，apply 时互不覆盖', () => {
+      const composite = new CompositeHandlerMapping('/')
+      composite.register(
+        makeHandler({
+          handlerName: 'first',
+          mappingType: 'regex',
+          trigger: { compiledPattern: /^(\w+) (\w+)$/ },
+          priority: 10,
+        }),
+      )
+      composite.register(
+        makeHandler({
+          handlerName: 'second',
+          mappingType: 'regex',
+          trigger: { compiledPattern: /^\w+ (\w+)$/ },
+          priority: 20,
+        }),
+      )
+
+      const ctx = makeCtx('hello world')
+      const matched = composite.getAllMatched(ctx)
+      expect(matched).toHaveLength(2)
+
+      matched[0].apply?.(ctx)
+      expect(ctx.regexMatch?.[2]).toBe('world')
+
+      // 第二个候选执行前应用自己的 match（分组数不同），覆盖为本候选的结果
+      matched[1].apply?.(ctx)
+      expect(ctx.regexMatch?.[1]).toBe('world')
+      expect(ctx.regexMatch?.[2]).toBeUndefined()
+    })
+
+    it('getHandler 与 getAllMatched 结果一致（前者取首个候选）', () => {
+      const composite = new CompositeHandlerMapping('/')
+      const low = makeHandler({
+        handlerName: 'low-priority',
+        mappingType: 'keyword',
+        trigger: { keywords: new Set(['x']) },
+        priority: 90,
+      })
+      const high = makeHandler({
+        handlerName: 'high-priority',
+        mappingType: 'keyword',
+        trigger: { keywords: new Set(['x']) },
+        priority: 10,
+      })
+      composite.register(low)
+      composite.register(high)
+
+      const ctx = makeCtx('x')
+      expect(composite.getHandler(ctx)?.handlerName).toBe('high-priority')
+      expect(composite.getAllMatched(ctx)[0].handler.handlerName).toBe('high-priority')
+    })
+  })
+
   it('getAllHandlers 返回所有匹配的处理器并按优先级排序', () => {
     const composite = new CompositeHandlerMapping('/')
 

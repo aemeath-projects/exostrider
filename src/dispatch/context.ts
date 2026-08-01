@@ -10,8 +10,8 @@ import { FinishError } from './errors'
 /** Context 配置：注入平台相关的提取/回复逻辑。 */
 export interface ContextConfig<TEvent, TApis> {
   readonly textExtractor?: (event: TEvent) => string | undefined
-  readonly argsExtractor?: (event: TEvent, commandPrefix: string) => string[] | undefined
   readonly replyHandler?: (ctx: Context<TEvent, TApis>, content: unknown) => Promise<void>
+  /** 命令前缀。仅作信息性配置供子类命令解析使用，框架自身不消费。 */
   readonly commandPrefix?: string
   /** 从事件中提取消息作用域（如 group/private），用于 @Scope 声明式过滤。未配置时 scope 始终为 undefined。 */
   readonly scopeExtractor?: (event: TEvent) => string | undefined
@@ -25,7 +25,7 @@ export interface ContextConfig<TEvent, TApis> {
  * - 平台 API（`apis`）
  * - 正则匹配结果（`regexMatch`）
  * - 属性存储（供拦截器链传递数据）
- * - 便捷方法（`getText`、`getArgs`、`reply`、`finish`）
+ * - 便捷方法（`getText`、`reply`、`finish`）
  */
 export class Context<TEvent = unknown, TApis = unknown> {
   /** 触发本次事件的原始事件对象。 */
@@ -58,14 +58,6 @@ export class Context<TEvent = unknown, TApis = unknown> {
    */
   getText(): string | undefined {
     return this._config.textExtractor?.(this.event)
-  }
-
-  /**
-   * 提取命令参数。
-   * 依赖 ContextConfig.argsExtractor，未配置时返回 undefined。
-   */
-  getArgs(): string[] | undefined {
-    return this._config.argsExtractor?.(this.event, this._config.commandPrefix ?? '/')
   }
 
   /**

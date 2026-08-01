@@ -42,10 +42,23 @@ export interface HandlerMapping<TEvent = unknown, TApis = unknown> {
   getHandler(ctx: Context<TEvent, TApis>): HandlerMethod | undefined
   /**
    * 多播扩展点：返回本 mapping 内全部匹配的 handler。
-   * 仅事件类 mapping 实现；命令类 mapping 不实现（保持单响应者语义）。
    * CompositeHandlerMapping 优先调用本方法，缺失时回退 getHandler。
    */
   getAllHandlers?(ctx: Context<TEvent, TApis>): readonly HandlerMethod[]
+  /**
+   * 携带执行前副作用的多候选扩展点。
+   * 与 getAllHandlers 的区别：每个候选可附带 apply(ctx) 钩子，dispatcher 在
+   * 执行该 handler 前调用（典型用途：Regex mapping 延迟写入 ctx.regexMatch，
+   * 避免匹配阶段污染被 scope 过滤拒绝的候选、或多个正则候选互相覆盖）。
+   */
+  getAllMatched?(ctx: Context<TEvent, TApis>): readonly MatchedHandler<TEvent, TApis>[]
+}
+
+/** 携带执行前副作用的候选 handler。 */
+export interface MatchedHandler<TEvent = unknown, TApis = unknown> {
+  readonly handler: HandlerMethod
+  /** dispatcher 在执行本候选前调用（仅对通过 scope 过滤、真正要执行的候选调用）。 */
+  readonly apply?: (ctx: Context<TEvent, TApis>) => void
 }
 
 /** 具体映射实现 */
@@ -124,6 +137,24 @@ export class RegexHandlerMapping<TEvent = unknown, TApis = unknown> implements H
     return undefined
   }
 
+  /**
+   * 返回全部正则匹配候选，match 结果随候选携带为 apply 钩子。
+   * 副作用（写 ctx.regexMatch）延迟到 dispatcher 执行该候选前——匹配阶段
+   * 不污染 ctx，被 scope 过滤拒绝的候选不会留下 regexMatch。
+   */
+  getAllMatched(ctx: Context<TEvent, TApis>): readonly MatchedHandler<TEvent, TApis>[] {
+    const text = ctx.getText()
+    if (text === undefined) return []
+    const matched: MatchedHandler<TEvent, TApis>[] = []
+    for (const [pattern, handler] of this._handlers) {
+      const match = text.match(pattern)
+      if (match) {
+        matched.push({ handler, apply: (c) => (c.regexMatch = match) })
+      }
+    }
+    return matched
+  }
+
   get registeredCount(): number {
     return this._handlers.length
   }
@@ -155,6 +186,15 @@ export class KeywordHandlerMapping<TEvent = unknown, TApis = unknown> implements
     return undefined
   }
 
+  /** 返回全部关键词匹配候选（多候选，消除单返回对同 mapping 内其他候选的遮蔽）。 */
+  getAllHandlers(ctx: Context<TEvent, TApis>): readonly HandlerMethod[] {
+    const text = ctx.getText()
+    if (text === undefined) return []
+    return this._handlers
+      .filter(([keywords]) => [...keywords].some((kw) => text.includes(kw)))
+      .map(([, handler]) => handler)
+  }
+
   get registeredCount(): number {
     return this._handlers.length
   }
@@ -184,6 +224,15 @@ export class StartsWithHandlerMapping<TEvent = unknown, TApis = unknown> impleme
     return undefined
   }
 
+  /** 返回全部前缀匹配候选（多候选，消除单返回对同 mapping 内其他候选的遮蔽）。 */
+  getAllHandlers(ctx: Context<TEvent, TApis>): readonly HandlerMethod[] {
+    const text = ctx.getText()
+    if (text === undefined) return []
+    return this._handlers
+      .filter(([prefix]) => text.startsWith(prefix))
+      .map(([, handler]) => handler)
+  }
+
   get registeredCount(): number {
     return this._handlers.length
   }
@@ -211,6 +260,13 @@ export class EndsWithHandlerMapping<TEvent = unknown, TApis = unknown> implement
       if (text.endsWith(suffix)) return handler
     }
     return undefined
+  }
+
+  /** 返回全部后缀匹配候选（多候选，消除单返回对同 mapping 内其他候选的遮蔽）。 */
+  getAllHandlers(ctx: Context<TEvent, TApis>): readonly HandlerMethod[] {
+    const text = ctx.getText()
+    if (text === undefined) return []
+    return this._handlers.filter(([suffix]) => text.endsWith(suffix)).map(([, handler]) => handler)
   }
 
   get registeredCount(): number {
@@ -293,7 +349,7 @@ export class EventTypeHandlerMapping<TEvent = unknown, TApis = unknown> implemen
 
 // CompositeHandlerMapping — 聚合所有子映射
 
-/** 聚合所有 HandlerMapping，按优先级依次尝试匹配，返回第一个命中的处理器。 */
+/** 聚合所有 HandlerMapping，统一收集各子映射的全部匹配候选并做 scope 过滤与优先级排序。 */
 export class CompositeHandlerMapping<TEvent = unknown, TApis = unknown> implements HandlerMapping<
   TEvent,
   TApis
@@ -367,43 +423,51 @@ export class CompositeHandlerMapping<TEvent = unknown, TApis = unknown> implemen
    * Scope 过滤：handler.scope 与 ctx.scope 比较（undefined 表示接受所有作用域）。
    */
   getHandler(ctx: Context<TEvent, TApis>): HandlerMethod | undefined {
-    for (const mapping of this._allMappings) {
-      const handler = mapping.getHandler(ctx)
-      if (handler) {
-        // Scope 过滤
-        if (handler.scope && handler.scope !== 'all' && handler.scope !== ctx.scope) {
-          continue
-        }
-        return handler
-      }
-    }
-    return undefined
+    return this.getAllMatched(ctx)[0]?.handler
   }
 
   /**
    * 获取所有匹配的处理器（按优先级排序），供 dispatcher 批量执行。
-   * 子 mapping 实现 getAllHandlers（多播）时返回其全部匹配，否则回退 getHandler。
+   * 每个子 mapping 贡献其全部候选（getAllMatched / getAllHandlers / getHandler 三级回退），
+   * 统一 scope 过滤后按 priority 排序——同 mapping 内被 scope 拒绝的候选不会遮蔽其余候选。
    */
   getAllHandlers(ctx: Context<TEvent, TApis>): HandlerMethod[] {
-    const results: HandlerMethod[] = []
+    return this.getAllMatched(ctx).map((m) => m.handler)
+  }
+
+  /**
+   * 获取所有匹配候选（携带执行前副作用钩子，按优先级排序）。
+   */
+  getAllMatched(ctx: Context<TEvent, TApis>): MatchedHandler<TEvent, TApis>[] {
+    const results: MatchedHandler<TEvent, TApis>[] = []
     for (const mapping of this._allMappings) {
-      const matched = mapping.getAllHandlers?.(ctx)
-      const handlers =
-        matched ??
-        ((): readonly HandlerMethod[] => {
-          const handler = mapping.getHandler(ctx)
-          return handler ? [handler] : []
-        })()
-      for (const handler of handlers) {
+      const candidates = this._candidatesOf(mapping, ctx)
+      for (const candidate of candidates) {
+        const handler = candidate.handler
         // Scope 过滤
         if (handler.scope && handler.scope !== 'all' && handler.scope !== ctx.scope) {
           continue
         }
-        results.push(handler)
+        results.push(candidate)
       }
     }
-    results.sort((a, b) => a.priority - b.priority)
+    results.sort((a, b) => a.handler.priority - b.handler.priority)
     return results
+  }
+
+  /** 收集单个子 mapping 的全部候选：getAllMatched → getAllHandlers → getHandler 三级回退。 */
+  private _candidatesOf(
+    mapping: HandlerMapping<TEvent, TApis>,
+    ctx: Context<TEvent, TApis>,
+  ): readonly MatchedHandler<TEvent, TApis>[] {
+    if (typeof mapping.getAllMatched === 'function') {
+      return mapping.getAllMatched(ctx)
+    }
+    if (typeof mapping.getAllHandlers === 'function') {
+      return mapping.getAllHandlers(ctx).map((handler) => ({ handler }))
+    }
+    const handler = mapping.getHandler(ctx)
+    return handler ? [{ handler }] : []
   }
 
   /** 所有子映射中已注册的处理器总数。 */

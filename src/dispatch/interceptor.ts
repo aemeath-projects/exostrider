@@ -11,6 +11,8 @@ export interface ResolvedHandler {
   readonly methodName: string | symbol
   readonly handlerName: string
   readonly priority: number
+  /** 权限等级（来自 @PermissionDecorator / 方法元数据）。 */
+  readonly permission: number
   /** Bot 在群内需要具备的权限等级（null 表示无要求）。 */
   readonly requiredBotCapability: BotCapability | null
 }

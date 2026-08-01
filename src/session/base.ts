@@ -55,6 +55,15 @@ interface FunctionWithMeta {
 // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters
 export abstract class InteractiveSession<TData = unknown, TContext = unknown> {
   /**
+   * 会话类型标识。
+   *
+   * 会话状态外置后，SessionManager 按此标识从注册表找到重建工厂来恢复会话
+   * （状态机实例含闭包无法序列化）。同一类型的所有实例共享一个标识；
+   * 类型必须通过 SessionManager.registerSession() 注册重建工厂后方可 start()。
+   */
+  abstract readonly sessionType: string
+
+  /**
    * 子类重写此方法以配置式定义状态，不重写则使用装饰器 DSL。
    */
   buildStates(): StateDefinition<TContext>[] {
@@ -77,6 +86,24 @@ export abstract class InteractiveSession<TData = unknown, TContext = unknown> {
 
   /** 会话处理异常时调用。 */
   onError?(ctx: SessionContext<TContext>, error: Error): Promise<void>
+
+  // 会话参数持久化（状态外置时跨消息重建会话实例用）
+
+  /**
+   * 序列化会话参数到持久化数据。
+   *
+   * 状态外置后，会话实例按 sessionType 工厂重建，但构造期传入的业务参数（如
+   * 踢人确认会话的目标 QQ）是 per-instance 的，工厂无法捕获。子类把这类参数
+   * 在此返回，SessionManager 写入持久化记录；重建时经 {@link restoreParams} 恢复。
+   * 默认无。
+   */
+  serializeParams?(): Record<string, unknown>
+
+  /**
+   * 从持久化数据恢复会话参数（跨消息重建会话实例时调用）。
+   * 与 {@link serializeParams} 成对实现。
+   */
+  restoreParams?(data: Record<string, unknown>): void
 
   // 内部工具方法
 

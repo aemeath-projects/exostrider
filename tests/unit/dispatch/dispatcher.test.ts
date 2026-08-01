@@ -304,6 +304,160 @@ describe('EventDispatcher', () => {
 
       await expect(dispatcher.dispatch({}, {})).resolves.toBeUndefined()
     })
+
+    // 跨 handler 阻断（真阻断语义）：FinishError 的作用域是整条 handler 链，
+    // 而非仅当前 handler。责任链场景（AI 兜底、多解析器竞争）依赖这一点。
+    it('首个 handler 抛 FinishError 时阻断后续全部 handler', async () => {
+      const calls: string[] = []
+      const first = makeHandlerMethod(
+        () => {
+          calls.push('first')
+          throw new FinishError('handled')
+        },
+        { handlerName: 'first', priority: 10 },
+      )
+      const second = makeHandlerMethod(
+        () => {
+          calls.push('second')
+        },
+        { handlerName: 'second', priority: 20 },
+      )
+      const third = makeHandlerMethod(
+        () => {
+          calls.push('third')
+        },
+        { handlerName: 'third', priority: 30 },
+      )
+
+      const dispatcher = new EventDispatcher<SimpleEvent, SimpleApis>({
+        mapping: makeMockCompositeMapping([first, second, third]),
+        contextConfig,
+      })
+
+      await dispatcher.dispatch({}, {})
+
+      expect(calls).toEqual(['first'])
+    })
+
+    it('被阻断的后续 handler 其拦截器 preHandle/afterCompletion 均不执行', async () => {
+      const preHandle = vi.fn().mockResolvedValue(true)
+      const afterCompletion = vi.fn().mockResolvedValue(undefined)
+
+      const first = makeHandlerMethod(
+        () => {
+          throw new FinishError()
+        },
+        { handlerName: 'first', priority: 10 },
+      )
+      const second = makeHandlerMethod(() => undefined, { handlerName: 'second', priority: 20 })
+
+      const dispatcher = new EventDispatcher<SimpleEvent, SimpleApis>({
+        mapping: makeMockCompositeMapping([first, second]),
+        interceptors: [makeInterceptor({ preHandle, afterCompletion })],
+        contextConfig,
+      })
+
+      await dispatcher.dispatch({}, {})
+
+      // 只为终结的那个 handler 走过一轮拦截器链，second 完全未进入
+      expect(preHandle).toHaveBeenCalledTimes(1)
+      expect(preHandle).toHaveBeenCalledWith(
+        expect.any(Context),
+        expect.objectContaining({ handlerName: 'first' }),
+      )
+      expect(afterCompletion).toHaveBeenCalledTimes(1)
+      expect(afterCompletion).toHaveBeenCalledWith(
+        expect.any(Context),
+        expect.objectContaining({ handlerName: 'first' }),
+        undefined,
+      )
+    })
+
+    it('中途 handler 抛 FinishError 时，其之前的 handler 已执行、之后的被阻断', async () => {
+      const calls: string[] = []
+      const handlers = [
+        makeHandlerMethod(
+          () => {
+            calls.push('a')
+          },
+          { handlerName: 'a', priority: 10 },
+        ),
+        makeHandlerMethod(
+          () => {
+            calls.push('b')
+            throw new FinishError()
+          },
+          { handlerName: 'b', priority: 20 },
+        ),
+        makeHandlerMethod(
+          () => {
+            calls.push('c')
+          },
+          { handlerName: 'c', priority: 30 },
+        ),
+      ]
+
+      const dispatcher = new EventDispatcher<SimpleEvent, SimpleApis>({
+        mapping: makeMockCompositeMapping(handlers),
+        contextConfig,
+      })
+
+      await dispatcher.dispatch({}, {})
+
+      expect(calls).toEqual(['a', 'b'])
+    })
+
+    it('普通错误不阻断后续 handler（与 FinishError 语义区分）', async () => {
+      const calls: string[] = []
+      const failing = makeHandlerMethod(
+        () => {
+          calls.push('failing')
+          throw new Error('boom')
+        },
+        { handlerName: 'failing', priority: 10 },
+      )
+      const next = makeHandlerMethod(
+        () => {
+          calls.push('next')
+        },
+        { handlerName: 'next', priority: 20 },
+      )
+
+      const dispatcher = new EventDispatcher<SimpleEvent, SimpleApis>({
+        mapping: makeMockCompositeMapping([failing, next]),
+        contextConfig,
+      })
+
+      await dispatcher.dispatch({}, {})
+
+      expect(calls).toEqual(['failing', 'next'])
+    })
+
+    it('dispatch 级拦截器 postHandle 在 FinishError 阻断后仍执行', async () => {
+      const dispatchPostHandle = vi.fn().mockResolvedValue(undefined)
+      const dispatchAfterCompletion = vi.fn().mockResolvedValue(undefined)
+
+      const handlerMethod = makeHandlerMethod(() => {
+        throw new FinishError()
+      })
+
+      const dispatcher = new EventDispatcher<SimpleEvent, SimpleApis>({
+        mapping: makeMockMapping(handlerMethod),
+        dispatchInterceptors: [
+          {
+            preHandle: async () => true,
+            postHandle: dispatchPostHandle,
+            afterCompletion: dispatchAfterCompletion,
+          },
+        ],
+        contextConfig,
+      })
+
+      await dispatcher.dispatch({}, {})
+
+      expect(dispatchPostHandle).toHaveBeenCalledOnce()
+      expect(dispatchAfterCompletion).toHaveBeenCalledOnce()
+    })
   })
 
   describe('真实错误处理', () => {

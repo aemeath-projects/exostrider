@@ -491,4 +491,73 @@ describe('StateMachine', () => {
       expect(sm.getCurrentState()).toBeNull()
     })
   })
+
+  // 会话状态外置：按持久化记录重建状态机时直接跳回记录中的步骤，
+  // 不重放 onEnter/onExit——那些副作用（发提示消息）在当初进入该状态时已执行过。
+  describe('restoreState()', () => {
+    it('直接跳到指定状态并置为已启动', () => {
+      const states: StateDefinition[] = [{ id: 'a' }, { id: 'b' }]
+      const sm = new StateMachine(states)
+
+      sm.restoreState('b')
+
+      expect(sm.getCurrentState()).toBe('b')
+      expect(sm.isFinished).toBe(false)
+    })
+
+    it('不触发目标状态的 onEnter（避免重放副作用）', () => {
+      const onEnter = vi.fn().mockResolvedValue(undefined)
+      const states: StateDefinition[] = [{ id: 'a' }, { id: 'b', onEnter }]
+      const sm = new StateMachine(states)
+
+      sm.restoreState('b')
+
+      expect(onEnter).not.toHaveBeenCalled()
+    })
+
+    it('不触发原状态的 onExit，也不求值目标状态的自动转换', async () => {
+      const onExit = vi.fn().mockResolvedValue(undefined)
+      const guard = vi.fn().mockResolvedValue(true)
+      const states: StateDefinition[] = [
+        { id: 'a', onExit },
+        { id: 'b', transitions: [{ target: 'c', guard }] },
+        { id: 'c' },
+      ]
+      const sm = new StateMachine(states)
+      await sm.start(makeCtx())
+
+      sm.restoreState('b')
+
+      expect(onExit).not.toHaveBeenCalled()
+      expect(guard).not.toHaveBeenCalled()
+      // 停在恢复的状态，未被自动转换带到 c
+      expect(sm.getCurrentState()).toBe('b')
+    })
+
+    it('恢复目标状态不存在时抛出 InvalidTransitionError', () => {
+      const states: StateDefinition[] = [{ id: 'a' }]
+      const sm = new StateMachine(states)
+
+      expect(() => sm.restoreState('nonexistent')).toThrow(InvalidTransitionError)
+      // 状态机未被污染
+      expect(sm.getCurrentState()).toBeNull()
+    })
+
+    it('恢复后可继续处理输入（接续原步骤）', async () => {
+      const states: StateDefinition[] = [
+        { id: 'a' },
+        {
+          id: 'b',
+          onInput: async (_ctx, input) => (input === 'ok' ? { finished: true } : {}),
+        },
+      ]
+      const sm = new StateMachine(states)
+      sm.restoreState('b')
+
+      const result = await sm.processInput(makeCtx(), 'ok')
+
+      expect(result.finished).toBe(true)
+      expect(sm.isFinished).toBe(true)
+    })
+  })
 })

@@ -122,6 +122,21 @@ export class StateMachine<TContext = unknown> {
     await this._enterState(ctx, stateId, 0)
   }
 
+  /**
+   * 恢复到指定状态（不触发 onEnter/onExit，不求值自动转换）。
+   *
+   * 用于会话状态外置场景：状态机实例按持久化记录重建时直接跳回记录中的
+   * 步骤——onEnter/onExit 的副作用（如发送提示消息）在当初进入该状态时
+   * 已经执行过，恢复时不能重放。
+   */
+  restoreState(stateId: string): void {
+    if (!this._states.has(stateId)) {
+      throw new InvalidTransitionError(`恢复目标状态 '${stateId}' 不存在`)
+    }
+    this._started = true
+    this._currentState = stateId
+  }
+
   /** 退出当前状态、进入目标状态并执行 onEnter，然后对目标状态的 transitions 求值。 */
   private async _enterState(
     ctx: SessionContext<TContext>,

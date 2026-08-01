@@ -21,7 +21,7 @@ export {
   FullMatchHandlerMapping,
   EventTypeHandlerMapping,
 } from './mapping'
-export type { HandlerMethod, HandlerMapping, MappingType } from './mapping'
+export type { HandlerMethod, HandlerMapping, MappingType, MatchedHandler } from './mapping'
 export { buildHandlerMethod } from './method-builder'
 export { HandlerRegistry, handlerRegistry } from './registry'
 export type { HandlerOptions, HandlerRegistryData } from './registry'

@@ -12,6 +12,7 @@ import type { SessionContext, StateDefinition } from '../../../src/session'
 
 /** 简单的测试会话，onInput 触发 finished。 */
 class SimpleFinishSession extends InteractiveSession {
+  readonly sessionType = 'simplefinishsession'
   override buildStates(): StateDefinition[] {
     return [
       {
@@ -27,6 +28,7 @@ class SimpleFinishSession extends InteractiveSession {
 
 /** 从不结束的会话（等待取消）。 */
 class NeverEndSession extends InteractiveSession {
+  readonly sessionType = 'neverendsession'
   override buildStates(): StateDefinition[] {
     return [{ id: 'waiting' }]
   }
@@ -47,14 +49,14 @@ describe('SessionManager', () => {
     it('start 后 isActive 返回 true', async () => {
       const manager = makeManager()
       await manager.start(new SimpleFinishSession(), 'user:1')
-      expect(manager.isActive('user:1')).toBe(true)
+      expect(await manager.isActive('user:1')).toBe(true)
     })
 
     it('start 后会话数量增加', async () => {
       const manager = makeManager()
-      expect(manager.getActiveCount()).toBe(0)
+      expect(await manager.getActiveCount()).toBe(0)
       await manager.start(new SimpleFinishSession(), 'user:1')
-      expect(manager.getActiveCount()).toBe(1)
+      expect(await manager.getActiveCount()).toBe(1)
     })
 
     it('相同 key 二次 start 被锁阻止（仍只有一个活跃会话）', async () => {
@@ -62,19 +64,20 @@ describe('SessionManager', () => {
       await manager.start(new SimpleFinishSession(), 'user:1')
       // 第二次 start 同一 key，锁未释放，应被静默拒绝
       await manager.start(new SimpleFinishSession(), 'user:1')
-      expect(manager.getActiveCount()).toBe(1)
+      expect(await manager.getActiveCount()).toBe(1)
     })
 
     it('不同 key 可并发启动多个会话', async () => {
       const manager = makeManager()
       await manager.start(new SimpleFinishSession(), 'user:1')
       await manager.start(new SimpleFinishSession(), 'user:2')
-      expect(manager.getActiveCount()).toBe(2)
+      expect(await manager.getActiveCount()).toBe(2)
     })
 
     it('start 时调用 onStart 钩子', async () => {
       const onStart = vi.fn().mockResolvedValue(undefined)
       class HookSession extends InteractiveSession {
+        readonly sessionType = 'hooksession'
         override buildStates(): StateDefinition[] {
           return [{ id: 'start' }]
         }
@@ -91,7 +94,7 @@ describe('SessionManager', () => {
       // 只要不抛错，且 start 后 isActive 正常，即说明默认锁正常工作
       const manager = makeManager()
       await manager.start(new NeverEndSession(), 'user:1')
-      expect(manager.isActive('user:1')).toBe(true)
+      expect(await manager.isActive('user:1')).toBe(true)
     })
 
     it('keyExtractor 用于提取 key', async () => {
@@ -103,7 +106,7 @@ describe('SessionManager', () => {
         keyExtractor: (ctx) => ctx.id,
       })
       await manager.start(new NeverEndSession(), { id: 'custom-key' })
-      expect(manager.isActive('custom-key')).toBe(true)
+      expect(await manager.isActive('custom-key')).toBe(true)
     })
   })
 
@@ -125,12 +128,13 @@ describe('SessionManager', () => {
       const manager = makeManager()
       await manager.start(new SimpleFinishSession(), 'user:1')
       await manager.processMessage('user:1', 'done')
-      expect(manager.isActive('user:1')).toBe(false)
+      expect(await manager.isActive('user:1')).toBe(false)
     })
 
     it('会话完成后 onFinish 被调用', async () => {
       const onFinish = vi.fn().mockResolvedValue(undefined)
       class FinishHookSession extends InteractiveSession {
+        readonly sessionType = 'finishhooksession'
         override buildStates(): StateDefinition[] {
           return [
             {
@@ -152,6 +156,7 @@ describe('SessionManager', () => {
     it('取消命令触发 cancel', async () => {
       const onCancel = vi.fn().mockResolvedValue(undefined)
       class CancelHookSession extends InteractiveSession {
+        readonly sessionType = 'cancelhooksession'
         override buildStates(): StateDefinition[] {
           return [{ id: 'waiting' }]
         }
@@ -163,12 +168,13 @@ describe('SessionManager', () => {
       await manager.start(new CancelHookSession(), 'user:1')
       await manager.processMessage('user:1', '/取消')
       expect(onCancel).toHaveBeenCalled()
-      expect(manager.isActive('user:1')).toBe(false)
+      expect(await manager.isActive('user:1')).toBe(false)
     })
 
     it('onInput 抛出非 Error 对象时也调用 onError 并传入 Error 实例', async () => {
       const onError = vi.fn().mockResolvedValue(undefined)
       class NonErrorThrowSession extends InteractiveSession {
+        readonly sessionType = 'nonerrorthrowsession'
         override buildStates(): StateDefinition[] {
           return [
             {
@@ -188,12 +194,13 @@ describe('SessionManager', () => {
       await manager.start(new NonErrorThrowSession(), 'user:1')
       await manager.processMessage('user:1', 'trigger')
       expect(onError).toHaveBeenCalledWith(expect.any(Error))
-      expect(manager.isActive('user:1')).toBe(false)
+      expect(await manager.isActive('user:1')).toBe(false)
     })
 
     it('自定义取消命令被识别', async () => {
       const onCancel = vi.fn().mockResolvedValue(undefined)
       class CancelHookSession extends InteractiveSession {
+        readonly sessionType = 'cancelhooksession'
         override buildStates(): StateDefinition[] {
           return [{ id: 'waiting' }]
         }
@@ -216,12 +223,13 @@ describe('SessionManager', () => {
       const manager = makeManager()
       await manager.start(new NeverEndSession(), 'user:1')
       await manager.cancel('user:1')
-      expect(manager.isActive('user:1')).toBe(false)
+      expect(await manager.isActive('user:1')).toBe(false)
     })
 
     it('cancel 调用 onCancel 钩子', async () => {
       const onCancel = vi.fn().mockResolvedValue(undefined)
       class CancelSession extends InteractiveSession {
+        readonly sessionType = 'cancelsession'
         override buildStates(): StateDefinition[] {
           return [{ id: 'waiting' }]
         }
@@ -249,6 +257,7 @@ describe('SessionManager', () => {
         fatal: vi.fn(),
       }
       class ThrowingCancelSession extends InteractiveSession {
+        readonly sessionType = 'throwingcancelsession'
         override buildStates(): StateDefinition[] {
           return [{ id: 'waiting' }]
         }
@@ -264,7 +273,7 @@ describe('SessionManager', () => {
       await manager.start(new ThrowingCancelSession(), 'user:1')
       await manager.cancel('user:1')
       expect(logger.error).toHaveBeenCalled()
-      expect(manager.isActive('user:1')).toBe(false)
+      expect(await manager.isActive('user:1')).toBe(false)
     })
 
     it('cancel 后锁被释放，可以重新 start', async () => {
@@ -273,7 +282,7 @@ describe('SessionManager', () => {
       await manager.cancel('user:1')
       // 锁已释放，应该可以重新 start
       await manager.start(new NeverEndSession(), 'user:1')
-      expect(manager.isActive('user:1')).toBe(true)
+      expect(await manager.isActive('user:1')).toBe(true)
     })
   })
 
@@ -283,6 +292,7 @@ describe('SessionManager', () => {
       const onTimeout = vi.fn().mockResolvedValue(undefined)
 
       class TimeoutSession extends InteractiveSession {
+        readonly sessionType = 'timeoutsession'
         override buildStates(): StateDefinition[] {
           return [{ id: 'waiting' }]
         }
@@ -293,13 +303,13 @@ describe('SessionManager', () => {
 
       const manager = makeManager(5) // 5 秒超时
       await manager.start(new TimeoutSession(), 'user:1')
-      expect(manager.isActive('user:1')).toBe(true)
+      expect(await manager.isActive('user:1')).toBe(true)
 
       // 推进时间超过超时
       await vi.advanceTimersByTimeAsync(5500)
 
       expect(onTimeout).toHaveBeenCalled()
-      expect(manager.isActive('user:1')).toBe(false)
+      expect(await manager.isActive('user:1')).toBe(false)
     })
 
     it('超时后锁被释放', async () => {
@@ -310,10 +320,10 @@ describe('SessionManager', () => {
 
       await vi.advanceTimersByTimeAsync(2500)
 
-      expect(manager.isActive('user:1')).toBe(false)
+      expect(await manager.isActive('user:1')).toBe(false)
       // 锁已释放，可以重新 start
       await manager.start(new NeverEndSession(), 'user:1')
-      expect(manager.isActive('user:1')).toBe(true)
+      expect(await manager.isActive('user:1')).toBe(true)
     })
 
     it('超时触发前手动 cancel，超时回调安全退出不崩溃', async () => {
@@ -321,6 +331,7 @@ describe('SessionManager', () => {
       const onTimeout = vi.fn().mockResolvedValue(undefined)
 
       class SafeTimeoutSession extends InteractiveSession {
+        readonly sessionType = 'safetimeoutsession'
         override buildStates(): StateDefinition[] {
           return [{ id: 'waiting' }]
         }
@@ -334,7 +345,7 @@ describe('SessionManager', () => {
 
       // 在超时前手动取消
       await manager.cancel('user:1')
-      expect(manager.isActive('user:1')).toBe(false)
+      expect(await manager.isActive('user:1')).toBe(false)
 
       // 推进时间至超时之后 —— 不应崩溃，onTimeout 不被调用
       await vi.advanceTimersByTimeAsync(6000)
@@ -348,13 +359,15 @@ describe('SessionManager', () => {
       await manager.start(new NeverEndSession(), 'user:1')
       await manager.start(new NeverEndSession(), 'user:2')
       await manager.cancelAll()
-      expect(manager.getActiveCount()).toBe(0)
+      expect(await manager.getActiveCount()).toBe(0)
     })
   })
 
   describe('装饰器 DSL 路径 (buildStatesFromDecorators)', () => {
     it('未重写 buildStates 时从装饰器元数据构建状态', async () => {
-      class DecoratedSession extends InteractiveSession {}
+      class DecoratedSession extends InteractiveSession {
+        readonly sessionType = 'decorated_session'
+      }
 
       // 模拟 @state('idle', { initial: true }) 装饰器效果 —— 方法必须挂到 prototype 上
       async function idleState(this: DecoratedSession) {}
@@ -383,11 +396,11 @@ describe('SessionManager', () => {
 
       const manager = makeManager()
       await manager.start(new DecoratedSession(), 'dsl-user')
-      expect(manager.isActive('dsl-user')).toBe(true)
+      expect(await manager.isActive('dsl-user')).toBe(true)
 
       // processMessage 应触发 finished（handleInput 返回 { finished: true }）
       await manager.processMessage('dsl-user', 'anything')
-      expect(manager.isActive('dsl-user')).toBe(false)
+      expect(await manager.isActive('dsl-user')).toBe(false)
     })
   })
 
@@ -403,6 +416,7 @@ describe('SessionManager', () => {
       }
 
       class ThrowingTimeoutSession extends InteractiveSession {
+        readonly sessionType = 'throwingtimeoutsession'
         override buildStates(): StateDefinition[] {
           return [{ id: 'waiting' }]
         }
@@ -417,12 +431,12 @@ describe('SessionManager', () => {
         logger,
       })
       await manager.start(new ThrowingTimeoutSession(), 'timeout-err')
-      expect(manager.isActive('timeout-err')).toBe(true)
+      expect(await manager.isActive('timeout-err')).toBe(true)
 
       await vi.advanceTimersByTimeAsync(2000)
 
       expect(logger.error).toHaveBeenCalled()
-      expect(manager.isActive('timeout-err')).toBe(false)
+      expect(await manager.isActive('timeout-err')).toBe(false)
     })
 
     it('onFinish 抛出异常时 logger.error 被调用且会话仍被清理', async () => {
@@ -435,6 +449,7 @@ describe('SessionManager', () => {
       }
 
       class ThrowingFinishSession extends InteractiveSession {
+        readonly sessionType = 'throwingfinishsession'
         override buildStates(): StateDefinition[] {
           return [{ id: 'start', onInput: async () => ({ finished: true }) }]
         }
@@ -455,7 +470,7 @@ describe('SessionManager', () => {
         expect.stringContaining('onFinish'),
         expect.any(Error),
       )
-      expect(manager.isActive('finish-err')).toBe(false)
+      expect(await manager.isActive('finish-err')).toBe(false)
     })
 
     it('onStart 抛出异常时 logger.error 被调用，会话被清理且异常向外传播', async () => {
@@ -468,6 +483,7 @@ describe('SessionManager', () => {
       }
 
       class ThrowingStartSession extends InteractiveSession {
+        readonly sessionType = 'throwingstartsession'
         override buildStates(): StateDefinition[] {
           return [{ id: 'start' }]
         }
@@ -490,13 +506,14 @@ describe('SessionManager', () => {
         expect.stringContaining('启动异常'),
         expect.any(Error),
       )
-      expect(manager.isActive('start-err')).toBe(false)
+      expect(await manager.isActive('start-err')).toBe(false)
     })
 
     it('stateMachine.start 抛出异常时 onError 被调用且会话被清理', async () => {
       const onError = vi.fn().mockResolvedValue(undefined)
 
       class ThrowingStateMachineSession extends InteractiveSession {
+        readonly sessionType = 'throwingstatemachinesession'
         override buildStates(): StateDefinition[] {
           return [
             {
@@ -517,7 +534,7 @@ describe('SessionManager', () => {
         'enter error',
       )
 
-      expect(manager.isActive('sm-err')).toBe(false)
+      expect(await manager.isActive('sm-err')).toBe(false)
     })
   })
 
@@ -526,6 +543,7 @@ describe('SessionManager', () => {
       const onError = vi.fn().mockResolvedValue(undefined)
 
       class InputErrorSession extends InteractiveSession {
+        readonly sessionType = 'inputerrorsession'
         override buildStates(): StateDefinition[] {
           return [
             {
@@ -546,13 +564,14 @@ describe('SessionManager', () => {
       await manager.processMessage('input-err', 'boom')
 
       expect(onError).toHaveBeenCalledWith(expect.any(Error))
-      expect(manager.isActive('input-err')).toBe(false)
+      expect(await manager.isActive('input-err')).toBe(false)
     })
 
     it('cancelAll 部分失败时不阻塞其他会话取消', async () => {
       const manager = makeManager()
 
       class ThrowCancelSession extends InteractiveSession {
+        readonly sessionType = 'throwcancelsession'
         override buildStates(): StateDefinition[] {
           return [{ id: 'waiting' }]
         }
@@ -566,7 +585,7 @@ describe('SessionManager', () => {
 
       await manager.cancelAll()
 
-      expect(manager.getActiveCount()).toBe(0)
+      expect(await manager.getActiveCount()).toBe(0)
     })
   })
 
@@ -576,6 +595,7 @@ describe('SessionManager', () => {
       const replyFn = vi.fn().mockResolvedValue(undefined)
 
       class WaitSession extends InteractiveSession<void, string> {
+        readonly sessionType = 'waitsession'
         override buildStates(): StateDefinition<string>[] {
           return [{ id: 'waiting' }]
         }
@@ -599,7 +619,7 @@ describe('SessionManager', () => {
       // 10 - 4 = 6 秒后应触发警告
       await vi.advanceTimersByTimeAsync(6000)
       expect(replyFn).toHaveBeenCalledWith('还剩 4 秒')
-      expect(manager.isActive('user:1')).toBe(true) // 警告不结束会话
+      expect(await manager.isActive('user:1')).toBe(true) // 警告不结束会话
     })
 
     it('到达 duration 时通过 ctx.reply 发送 timeoutMessage 且会话结束', async () => {
@@ -607,6 +627,7 @@ describe('SessionManager', () => {
       const replyFn = vi.fn().mockResolvedValue(undefined)
 
       class WaitSession extends InteractiveSession<void, string> {
+        readonly sessionType = 'waitsession'
         override buildStates(): StateDefinition<string>[] {
           return [{ id: 'waiting' }]
         }
@@ -629,7 +650,7 @@ describe('SessionManager', () => {
       await vi.advanceTimersByTimeAsync(5500)
 
       expect(replyFn).toHaveBeenCalledWith('会话已超时结束')
-      expect(manager.isActive('user:1')).toBe(false)
+      expect(await manager.isActive('user:1')).toBe(false)
     })
 
     it('会话在警告触发前正常结束，警告定时器被清理不再触发', async () => {
@@ -637,6 +658,7 @@ describe('SessionManager', () => {
       const replyFn = vi.fn().mockResolvedValue(undefined)
 
       class FinishSession extends InteractiveSession<void, string> {
+        readonly sessionType = 'finishsession'
         override buildStates(): StateDefinition<string>[] {
           return [{ id: 'start', onInput: async () => ({ finished: true }) }]
         }
@@ -657,7 +679,7 @@ describe('SessionManager', () => {
 
       await manager.start(new FinishSession(), 'user:1', replyFn)
       await manager.processMessage('user:1', 'done')
-      expect(manager.isActive('user:1')).toBe(false)
+      expect(await manager.isActive('user:1')).toBe(false)
 
       // 推进到原本警告应触发的时间点，不应再触发（会话已清理）
       replyFn.mockClear()
@@ -670,6 +692,7 @@ describe('SessionManager', () => {
       const replyFn = vi.fn().mockResolvedValue(undefined)
 
       class WaitSession extends InteractiveSession<void, string> {
+        readonly sessionType = 'waitsession'
         override buildStates(): StateDefinition<string>[] {
           return [{ id: 'waiting' }]
         }
@@ -707,6 +730,7 @@ describe('SessionManager', () => {
       const replyFn = vi.fn().mockRejectedValue(new Error('reply boom'))
 
       class WarnErrSession extends InteractiveSession<void, string> {
+        readonly sessionType = 'warnerrsession'
         override buildStates(): StateDefinition<string>[] {
           return [{ id: 'waiting' }]
         }
@@ -730,10 +754,10 @@ describe('SessionManager', () => {
 
       await vi.advanceTimersByTimeAsync(6000)
       expect(logger.error).toHaveBeenCalledWith('超时警告发送异常', expect.any(Error))
-      expect(manager.isActive('user:1')).toBe(true)
+      expect(await manager.isActive('user:1')).toBe(true)
 
       await vi.advanceTimersByTimeAsync(4500)
-      expect(manager.isActive('user:1')).toBe(false)
+      expect(await manager.isActive('user:1')).toBe(false)
     })
 
     it('NOTIFY 超时 reply 抛异常时 logger.error 记录 onTimeout 钩子异常、会话清理、锁释放可重启', async () => {
@@ -748,6 +772,7 @@ describe('SessionManager', () => {
       const replyFn = vi.fn().mockRejectedValue(new Error('fail'))
 
       class TimeoutErrSession extends InteractiveSession<void, string> {
+        readonly sessionType = 'timeouterrsession'
         override buildStates(): StateDefinition<string>[] {
           return [{ id: 'waiting' }]
         }
@@ -771,10 +796,10 @@ describe('SessionManager', () => {
       await vi.advanceTimersByTimeAsync(2500)
 
       expect(logger.error).toHaveBeenCalledWith('onTimeout 钩子异常', expect.any(Error))
-      expect(manager.isActive('user:1')).toBe(false)
+      expect(await manager.isActive('user:1')).toBe(false)
 
       await manager.start(new TimeoutErrSession(), 'user:1', replyFn)
-      expect(manager.isActive('user:1')).toBe(true)
+      expect(await manager.isActive('user:1')).toBe(true)
     })
 
     it('warningBefore >= duration 时不调度警告定时器', async () => {
@@ -782,6 +807,7 @@ describe('SessionManager', () => {
       const replyFn = vi.fn().mockResolvedValue(undefined)
 
       class WaitSession extends InteractiveSession<void, string> {
+        readonly sessionType = 'waitsession'
         override buildStates(): StateDefinition<string>[] {
           return [{ id: 'waiting' }]
         }
@@ -812,6 +838,7 @@ describe('SessionManager', () => {
       const replyFn = vi.fn().mockResolvedValue(undefined)
 
       class WaitSession extends InteractiveSession<void, string> {
+        readonly sessionType = 'waitsession'
         override buildStates(): StateDefinition<string>[] {
           return [{ id: 'waiting' }]
         }
@@ -843,6 +870,7 @@ describe('SessionManager', () => {
       const onTimeout = vi.fn().mockResolvedValue(undefined)
 
       class NeverSession extends InteractiveSession<void, string> {
+        readonly sessionType = 'neversession'
         override buildStates(): StateDefinition<string>[] {
           return [{ id: 'waiting' }]
         }
@@ -868,7 +896,7 @@ describe('SessionManager', () => {
       // 推进极长时间（远超 duration），会话应仍然活跃
       await vi.advanceTimersByTimeAsync(365 * 24 * 60 * 60 * 1000) // 一年
       expect(onTimeout).not.toHaveBeenCalled()
-      expect(manager.isActive('user:1')).toBe(true)
+      expect(await manager.isActive('user:1')).toBe(true)
     })
 
     it('mode 为 never 的会话仍可被手动 cancel', async () => {
@@ -886,6 +914,7 @@ describe('SessionManager', () => {
       })
 
       class NeverSession extends InteractiveSession<void, string> {
+        readonly sessionType = 'neversession'
         override buildStates(): StateDefinition<string>[] {
           return [{ id: 'waiting' }]
         }
@@ -893,7 +922,7 @@ describe('SessionManager', () => {
 
       await manager.start(new NeverSession(), 'user:1')
       await manager.cancel('user:1')
-      expect(manager.isActive('user:1')).toBe(false)
+      expect(await manager.isActive('user:1')).toBe(false)
     })
 
     it('NEVER 模式互斥：二次 start 被拒绝且 logger.warn 记录 "已存在"', async () => {
@@ -906,6 +935,7 @@ describe('SessionManager', () => {
       }
 
       class NeverSession extends InteractiveSession<void, string> {
+        readonly sessionType = 'neversession'
         override buildStates(): StateDefinition<string>[] {
           return [{ id: 'waiting' }]
         }
@@ -928,13 +958,13 @@ describe('SessionManager', () => {
       await manager.start(new NeverSession(), 'user:1')
       await manager.start(new NeverSession(), 'user:1')
 
-      expect(manager.getActiveCount()).toBe(1)
+      expect(await manager.getActiveCount()).toBe(1)
       expect(logger.warn).toHaveBeenCalled()
-      expect(logger.warn.mock.calls[0][0]).toContain('已存在')
+      expect(logger.warn.mock.calls.some((c) => String(c[0]).includes('已存在'))).toBe(true)
 
       await manager.cancel('user:1')
       await manager.start(new NeverSession(), 'user:1')
-      expect(manager.isActive('user:1')).toBe(true)
+      expect(await manager.isActive('user:1')).toBe(true)
     })
   })
 
@@ -945,6 +975,7 @@ describe('SessionManager', () => {
       const onTimeout = vi.fn().mockResolvedValue(undefined)
 
       class TimeoutSession extends InteractiveSession<void, string> {
+        readonly sessionType = 'timeoutsession'
         override buildStates(): StateDefinition<string>[] {
           return [{ id: 'waiting' }]
         }
@@ -971,7 +1002,181 @@ describe('SessionManager', () => {
 
       expect(replyFn).not.toHaveBeenCalled()
       expect(onTimeout).toHaveBeenCalledTimes(1)
-      expect(manager.isActive('user:1')).toBe(false)
+      expect(await manager.isActive('user:1')).toBe(false)
+    })
+  })
+
+  // 会话状态外置：状态存于 SessionStore，进程内只留超时定时器句柄。
+  // 这些分支是外置改造新增的边界路径。
+  describe('状态外置：registerSession / isActiveFor / 边界分支', () => {
+    it('registerSession 提供的工厂用于跨消息重建（可捕获 DI 依赖）', async () => {
+      const seen: string[] = []
+      class DepSession extends InteractiveSession {
+        readonly sessionType = 'depsession'
+        constructor(private readonly dep: string) {
+          super()
+        }
+        override buildStates(): StateDefinition[] {
+          return [
+            {
+              id: 'ask',
+              onInput: async (_ctx, input) => {
+                seen.push(`${this.dep}:${input}`)
+                return { finished: true }
+              },
+            },
+          ]
+        }
+      }
+
+      const manager = makeManager()
+      // 工厂闭包捕获依赖——重建实例仍持有 dep
+      manager.registerSession('depsession', () => new DepSession('injected'))
+
+      await manager.start(new DepSession('injected'), 'user:1')
+      await manager.processMessage('user:1', 'hello')
+
+      expect(seen).toEqual(['injected:hello'])
+    })
+
+    it('registerSession 同类型重复注册时后者覆盖前者', async () => {
+      const calls: string[] = []
+      class TagSession extends InteractiveSession {
+        readonly sessionType = 'tagsession'
+        constructor(private readonly tag: string) {
+          super()
+        }
+        override buildStates(): StateDefinition[] {
+          return [
+            {
+              id: 'ask',
+              onInput: async () => {
+                calls.push(this.tag)
+                return { finished: true }
+              },
+            },
+          ]
+        }
+      }
+
+      const manager = makeManager()
+      manager.registerSession('tagsession', () => new TagSession('first'))
+      manager.registerSession('tagsession', () => new TagSession('second'))
+
+      await manager.start(new TagSession('first'), 'user:1')
+      await manager.processMessage('user:1', 'x')
+
+      expect(calls).toEqual(['second'])
+    })
+
+    it('isActiveFor 经 keyExtractor 判活跃，调用方无需复制 key 公式', async () => {
+      const manager = makeManager()
+
+      expect(await manager.isActiveFor('user:1')).toBe(false)
+
+      await manager.start(new NeverEndSession(), 'user:1')
+
+      expect(await manager.isActiveFor('user:1')).toBe(true)
+      expect(await manager.isActiveFor('user:2')).toBe(false)
+    })
+
+    it('isActiveFor 与 isActive 对同一 key 结论一致', async () => {
+      const manager = makeManager()
+      await manager.start(new NeverEndSession(), 'user:1')
+
+      expect(await manager.isActiveFor('user:1')).toBe(await manager.isActive('user:1'))
+    })
+
+    it('无状态可用的会话在 start 阶段抛错并释放锁（不留下半活跃记录）', async () => {
+      class NoStateSession extends InteractiveSession {
+        readonly sessionType = 'nostatesession'
+        override buildStates(): StateDefinition[] {
+          return []
+        }
+      }
+
+      const manager = makeManager()
+
+      await expect(manager.start(new NoStateSession(), 'user:1')).rejects.toThrow(
+        '状态机未注册任何状态',
+      )
+      // 启动异常已 _cleanup：无活跃记录，锁已释放
+      expect(await manager.isActive('user:1')).toBe(false)
+      expect(await manager.getActiveCount()).toBe(0)
+    })
+
+    it('存储记录的 sessionType 无对应工厂时清理记录并视为已消费', async () => {
+      const error = vi.fn()
+      const manager = new SessionManager<string>({
+        config: { timeout: 30 },
+        keyExtractor: (ctx: string) => ctx,
+        logger: { error, warn: vi.fn(), debug: vi.fn(), info: vi.fn() },
+      })
+
+      await manager.start(new NeverEndSession(), 'user:1')
+      // 模拟「记录由其他进程写入、本进程无该类型工厂」：抹掉工厂注册
+      ;(manager as unknown as { _factories: Map<string, unknown> })._factories.clear()
+
+      // 消息被视为已消费（不落到常规 handler），孤儿记录被清理
+      await expect(manager.processMessage('user:1', 'anything')).resolves.toBe(true)
+      expect(error).toHaveBeenCalledWith(expect.stringContaining('未注册重建工厂'))
+      expect(await manager.isActive('user:1')).toBe(false)
+    })
+
+    it('会话数据跨消息经存储往返保持（多步骤收集）', async () => {
+      class TwoStepSession extends InteractiveSession {
+        readonly sessionType = 'twostepsession'
+        collected: Record<string, unknown> = {}
+        override buildStates(): StateDefinition[] {
+          return [
+            {
+              id: 'name',
+              onInput: async (ctx, input) => {
+                ctx.data.set('name', input)
+                return { nextState: 'age' }
+              },
+            },
+            {
+              id: 'age',
+              onInput: async (ctx, input) => {
+                ctx.data.set('age', input)
+                return { finished: true }
+              },
+            },
+          ]
+        }
+        override async onFinish(ctx: SessionContext): Promise<void> {
+          this.collected = Object.fromEntries(ctx.data)
+        }
+      }
+
+      let last: TwoStepSession | undefined
+      const manager = makeManager()
+      manager.registerSession('twostepsession', () => {
+        last = new TwoStepSession()
+        return last
+      })
+
+      await manager.start(new TwoStepSession(), 'user:1')
+      await manager.processMessage('user:1', 'Alice')
+      await manager.processMessage('user:1', '30')
+
+      // 第一步收集的 name 经存储往返后在第二步仍可见
+      expect(last?.collected).toMatchObject({ name: 'Alice', age: '30' })
+      expect(await manager.isActive('user:1')).toBe(false)
+    })
+
+    it('剩余 TTL 耗尽时不写回记录，会话按结束处理', async () => {
+      vi.useFakeTimers()
+      const manager = makeManager(2)
+      manager.registerSession('neverendsession', () => new NeverEndSession())
+
+      await manager.start(new NeverEndSession(), 'user:1')
+      // 推进到超时之后：记录已过期，processMessage 读不到活跃记录
+      await vi.advanceTimersByTimeAsync(2500)
+
+      expect(await manager.processMessage('user:1', 'late')).toBe(false)
+      expect(await manager.isActive('user:1')).toBe(false)
     })
   })
 })

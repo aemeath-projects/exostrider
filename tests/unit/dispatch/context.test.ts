@@ -18,43 +18,6 @@ describe('Context', () => {
     expect(ctx.getText()).toBeUndefined()
   })
 
-  it('getArgs() 通过 argsExtractor 回调返回参数列表', () => {
-    const ctx = new Context(
-      { text: '/echo hello world' },
-      {},
-      {
-        argsExtractor: (event: { text: string }, prefix: string) => {
-          const text = event.text
-          if (!text.startsWith(prefix)) return undefined
-          const parts = text.split(/\s+/)
-          return parts.slice(1)
-        },
-        commandPrefix: '/',
-      },
-    )
-    expect(ctx.getArgs()).toEqual(['hello', 'world'])
-  })
-
-  it('getArgs() 无 argsExtractor 时返回 undefined', () => {
-    const ctx = new Context({ text: '/echo hello' }, {}, {})
-    expect(ctx.getArgs()).toBeUndefined()
-  })
-
-  it('getArgs() 使用默认 commandPrefix "/"', () => {
-    const ctx = new Context(
-      { text: '/test arg1' },
-      {},
-      {
-        argsExtractor: (_event: unknown, prefix: string) => {
-          // 验证默认 prefix 是 "/"
-          expect(prefix).toBe('/')
-          return ['arg1']
-        },
-      },
-    )
-    ctx.getArgs()
-  })
-
   it('finish() 抛出 FinishError', () => {
     const ctx = new Context({}, {}, {})
     expect(() => ctx.finish()).toThrow(FinishError)

@@ -98,7 +98,7 @@ export class CommandHandlerMapping<TEvent = unknown, TApis = unknown> implements
     const text = ctx.getText()
     if (!text?.startsWith(this._prefix)) return undefined
     const afterPrefix = text.slice(this._prefix.length)
-    const cmdName = afterPrefix.split(/\s/u)[0] ?? ''
+    const cmdName = afterPrefix.split(/\s/u)[0]
     return this._handlers.get(cmdName)
   }
 

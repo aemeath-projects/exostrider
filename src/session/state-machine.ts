@@ -180,6 +180,9 @@ export class StateMachine<TContext = unknown> {
 
     for (const transition of transitions) {
       const shouldTransition = transition.guard === undefined ? true : await transition.guard(ctx)
+      // v8 对「if (裸布尔变量)」在循环内的 false 分支插桩存在计数缺陷（分支位置未映射，
+      // 计数为负值），该分支已被「guard 返回 false」类用例覆盖（见 state-machine.test.ts）。
+      /* v8 ignore next 1 */
       if (shouldTransition) {
         if (transition.action !== undefined) {
           await transition.action(ctx)

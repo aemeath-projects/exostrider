@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 
 import {
+  InMemorySessionStore,
   InteractiveSession,
   SessionManager,
   STATE_META_KEY,
@@ -8,7 +9,7 @@ import {
   EXIT_META_KEY,
   TimeoutMode,
 } from '../../../src/session'
-import type { SessionContext, StateDefinition } from '../../../src/session'
+import type { SessionContext, SessionStore, StateDefinition } from '../../../src/session'
 
 /** 简单的测试会话，onInput 触发 finished。 */
 class SimpleFinishSession extends InteractiveSession {
@@ -284,6 +285,57 @@ describe('SessionManager', () => {
       await manager.start(new NeverEndSession(), 'user:1')
       expect(await manager.isActive('user:1')).toBe(true)
     })
+
+    it('cancel 无进程内缓存的会话（由其他进程启动）时跳过 onCancel 钩子但仍清理', async () => {
+      const onCancel = vi.fn()
+      const store = new InMemorySessionStore()
+      const manager = new SessionManager<string>({
+        config: { timeout: 30 },
+        keyExtractor: (ctx: string) => ctx,
+        store,
+      })
+      // 模拟「会话由其他进程启动」：直接向 store 写入记录，本进程无 ctx 缓存与工厂
+      await store.set(
+        'user:1',
+        {
+          sessionType: 'otherprocesssession',
+          currentState: 'waiting',
+          data: {},
+          expiresAt: Date.now() + 60_000,
+        },
+        60_000,
+      )
+
+      await manager.cancel('user:1')
+
+      // 无 ctx 缓存 → 跳过 onCancel 钩子，但记录与锁仍被清理
+      expect(onCancel).not.toHaveBeenCalled()
+      expect(await manager.isActive('user:1')).toBe(false)
+    })
+
+    it('cancel 时缓存 ctx 存在但重建工厂缺失时跳过 onCancel 钩子', async () => {
+      const onCancel = vi.fn().mockResolvedValue(undefined)
+      class NoFactoryCancelSession extends InteractiveSession {
+        readonly sessionType = 'nofactorycancelsession'
+        override buildStates(): StateDefinition[] {
+          return [{ id: 'waiting' }]
+        }
+        override async onCancel(_ctx: SessionContext): Promise<void> {
+          onCancel()
+        }
+      }
+      const manager = makeManager()
+      await manager.start(new NoFactoryCancelSession(), 'user:1')
+
+      // 模拟「工厂仅存在于启动它的进程」：抹掉本进程工厂注册，ctx 缓存仍在
+      ;(manager as unknown as { _factories: Map<string, unknown> })._factories.clear()
+
+      await manager.cancel('user:1')
+
+      // ctx 有缓存但工厂缺失 → 跳过 onCancel，会话仍被清理
+      expect(onCancel).not.toHaveBeenCalled()
+      expect(await manager.isActive('user:1')).toBe(false)
+    })
   })
 
   describe('超时机制', () => {
@@ -324,6 +376,36 @@ describe('SessionManager', () => {
       // 锁已释放，可以重新 start
       await manager.start(new NeverEndSession(), 'user:1')
       expect(await manager.isActive('user:1')).toBe(true)
+    })
+
+    it('超时触发时若重建工厂缺失则跳过 onTimeout 钩子但仍清理', async () => {
+      vi.useFakeTimers()
+      const onTimeout = vi.fn().mockResolvedValue(undefined)
+
+      class NoFactoryTimeoutSession extends InteractiveSession<void, string> {
+        readonly sessionType = 'nofactorytimeoutsession'
+        override buildStates(): StateDefinition<string>[] {
+          return [{ id: 'waiting' }]
+        }
+        override async onTimeout(_ctx: SessionContext<string>): Promise<void> {
+          onTimeout()
+        }
+      }
+
+      const manager = new SessionManager<string>({
+        config: { timeout: 2 },
+        keyExtractor: (ctx: string) => ctx,
+      })
+      await manager.start(new NoFactoryTimeoutSession(), 'user:1')
+
+      // 模拟「工厂仅存在于启动它的进程」：抹掉本进程工厂注册，ctx 缓存仍在
+      ;(manager as unknown as { _factories: Map<string, unknown> })._factories.clear()
+
+      await vi.advanceTimersByTimeAsync(2500)
+
+      // ctx 有缓存但工厂缺失 → 跳过 onTimeout，会话仍被清理
+      expect(onTimeout).not.toHaveBeenCalled()
+      expect(await manager.isActive('user:1')).toBe(false)
     })
 
     it('超时触发前手动 cancel，超时回调安全退出不崩溃', async () => {
@@ -862,6 +944,46 @@ describe('SessionManager', () => {
       await vi.advanceTimersByTimeAsync(6000)
       expect(replyFn).toHaveBeenCalledWith('快超时了')
     })
+
+    it('警告/超时定时器触发时若进程内 ctx 已不可得则安全跳过并清理', async () => {
+      vi.useFakeTimers()
+      const replyFn = vi.fn().mockResolvedValue(undefined)
+
+      class WaitSession extends InteractiveSession<void, string> {
+        readonly sessionType = 'waitsession'
+        override buildStates(): StateDefinition<string>[] {
+          return [{ id: 'waiting' }]
+        }
+      }
+
+      const manager = new SessionManager<string>({
+        config: {
+          timeout: {
+            duration: 10,
+            mode: TimeoutMode.NOTIFY,
+            warningBefore: 4,
+            timeoutMessage: '已超时',
+            warningMessage: '还剩 {remaining} 秒',
+          },
+        },
+        keyExtractor: (ctx: string) => ctx,
+      })
+
+      await manager.start(new WaitSession(), 'user:1', replyFn)
+
+      // 模拟竞态：进程内 ctx 缓存被清空（会话记录仍活跃、定时器仍挂起），
+      // 定时器触发时拿不到 ctx 也应安全退出
+      ;(manager as unknown as { _contexts: Map<string, unknown> })._contexts.clear()
+
+      // 警告触发：无 ctx → 跳过警告发送
+      await vi.advanceTimersByTimeAsync(6000)
+      expect(replyFn).not.toHaveBeenCalled()
+      expect(await manager.isActive('user:1')).toBe(true)
+
+      // 超时触发：无 ctx → 跳过通知与 onTimeout，直接清理
+      await vi.advanceTimersByTimeAsync(4500)
+      expect(await manager.isActive('user:1')).toBe(false)
+    })
   })
 
   describe('NEVER 超时模式', () => {
@@ -1176,6 +1298,43 @@ describe('SessionManager', () => {
       await vi.advanceTimersByTimeAsync(2500)
 
       expect(await manager.processMessage('user:1', 'late')).toBe(false)
+      expect(await manager.isActive('user:1')).toBe(false)
+    })
+
+    it('processMessage 时 store 返回 TTL 已耗尽的记录则清理并视为已消费', async () => {
+      // 模拟时钟漂移/自定义 store：get 返回的 records 其 expiresAt 已过期，
+      // 命中写回前的 `remainingMs <= 0` 防御分支
+      class LapsingStore implements SessionStore {
+        private _deleted = false
+        async get() {
+          return this._deleted
+            ? undefined
+            : {
+                sessionType: 'neverendsession',
+                currentState: 'waiting',
+                data: {},
+                expiresAt: Date.now() - 1000,
+              }
+        }
+        async set() {}
+        async delete() {
+          this._deleted = true
+        }
+        async list() {
+          return []
+        }
+      }
+
+      const manager = new SessionManager<string>({
+        config: { timeout: 30 },
+        keyExtractor: (ctx: string) => ctx,
+        store: new LapsingStore(),
+      })
+      manager.registerSession('neverendsession', () => new NeverEndSession())
+
+      const result = await manager.processMessage('user:1', 'hello')
+
+      expect(result).toBe(true)
       expect(await manager.isActive('user:1')).toBe(false)
     })
   })

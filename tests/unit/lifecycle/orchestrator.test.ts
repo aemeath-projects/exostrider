@@ -631,4 +631,25 @@ describe('LifecycleOrchestrator — 边界情况', () => {
     // self_key 尚未注册到 registry，所以 inject 会失败。
     await expect(orchestrator.startup([entry])).rejects.toThrow('未在注册表中找到')
   })
+
+  it('相同名称的服务条目：命中邻接表/入度表防御分支后按未满足依赖报错', async () => {
+    const registry = new ServiceRegistry()
+    const orchestrator = new LifecycleOrchestrator(registry)
+
+    // 同名条目（正常由 @Service 名称冲突在装饰器层拦截，此处直达 _topoSort
+    // 的 `if (!adj.has / !inDegree.has)` 防御分支）：第二个同名条目不重复建表，
+    // 但 result 长度因去重小于 entries 长度，最终按循环/未满足依赖报错
+    await expect(
+      orchestrator.startup([makeEntry('dup_svc'), makeEntry('dup_svc')]),
+    ).rejects.toThrow(/循环依赖|未满足依赖/)
+  })
+
+  it('名称为空的条目：Kahn 队列弹出空串命中防御分支后按未满足依赖报错', async () => {
+    const registry = new ServiceRegistry()
+    const orchestrator = new LifecycleOrchestrator(registry)
+
+    // 空名称条目使队列初始化时把空串入队，`if (!current) break` 防御分支触发
+    // 提前退出；result 长度不足 entries 长度，最终按循环/未满足依赖报错
+    await expect(orchestrator.startup([makeEntry('')])).rejects.toThrow(/循环依赖|未满足依赖/)
+  })
 })

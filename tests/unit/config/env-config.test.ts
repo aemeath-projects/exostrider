@@ -252,3 +252,30 @@ describe('defineDomainEnvConfig 组合', () => {
     expect(getA()).not.toBe(getB())
   })
 })
+
+describe('defineEnvConfig 兜底分支', () => {
+  it('schema type 非字符串（如 Union）时 coerce 原样返回原始值', () => {
+    const load = defineEnvConfig(
+      Type.Object({ VALUE: Type.Union([Type.String(), Type.Number()]) }),
+      { name: 'Union' },
+    )
+    // Union schema 无顶层 type 字段 → schemaType 返回 undefined → coerce 走 default 原样返回
+    expect(load({ VALUE: 'abc' }).VALUE).toBe('abc')
+    expect(load({ VALUE: '42' }).VALUE).toBe('42')
+  })
+
+  it('validateRegisteredEnvConfigs 捕获非 Error 异常并格式化为字符串', () => {
+    defineDomainEnvConfig(
+      'test-validate-throw-non-error',
+      Type.Object({ OK: Type.String({ default: 'x' }) }),
+      {
+        postProcess: () => {
+          // eslint-disable-next-line @typescript-eslint/only-throw-error
+          throw 'boom-non-error'
+        },
+      },
+    )
+    // err instanceof Error 为 false → 走 String(err) 分支
+    expect(() => validateRegisteredEnvConfigs()).toThrow(/boom-non-error/)
+  })
+})

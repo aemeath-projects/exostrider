@@ -108,6 +108,8 @@ describe('CommandHandlerMapping', () => {
     expect(mapping.getHandler(makeCtx('/help'))).toBeUndefined()
     expect(mapping.getHandler(makeCtx('echo'))).toBeUndefined() // 无前缀
     expect(mapping.getHandler(makeCtx(undefined))).toBeUndefined()
+    // 仅前缀无命令名（afterPrefix 为空串 → cmdName 为空串 → 无注册，返回 undefined）
+    expect(mapping.getHandler(makeCtx('/'))).toBeUndefined()
   })
 
   it('registeredCount 返回注册的命令数量', () => {

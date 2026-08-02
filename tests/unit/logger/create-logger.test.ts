@@ -292,6 +292,40 @@ describe('createLogger', () => {
       }
     }
   })
+
+  it('windowsCompat: true 在非 win32 平台跳过 chcp 兼容命令', () => {
+    const platformDesc = Object.getOwnPropertyDescriptor(process, 'platform')
+    // 临时模拟非 Windows 平台：active 为 true 但 platform !== win32 → 跳过 chcp 分支
+    Object.defineProperty(process, 'platform', { value: 'linux', configurable: true })
+    try {
+      const log = createLogger({ format: 'console', level: 'info', windowsCompat: true })
+      expect(log).toBeDefined()
+      expect(typeof log.info).toBe('function')
+    } finally {
+      Object.defineProperty(process, 'platform', platformDesc ?? { value: 'win32' })
+    }
+  })
+
+  it('console 格式 TRACE 级别无专属配色键时 colorize 兜底为空串', async () => {
+    const writes: Buffer[] = []
+    const spy = vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+      writes.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)))
+      return true
+    })
+
+    // 项目 LogLevel 类型不含 'trace'，但 pino 运行时支持：运行期切到 trace 级别即可产出 levelNum=10 记录。
+    // TRACE 不在 LEVEL_COLORS 中：colorize=true 时 `LEVEL_COLORS[levelRaw] ?? ''` 走兜底空串。
+    const log = createLogger({ format: 'console', level: 'info', windowsCompat: false })
+    log.level = 'trace'
+    log.trace('trace colorize test')
+
+    await new Promise((r) => setTimeout(r, 50))
+    spy.mockRestore()
+
+    const output = Buffer.concat(writes).toString()
+    expect(output).toContain('TRACE')
+    expect(output).toContain(': trace colorize test')
+  })
 })
 
 describe('broadcast 选项', () => {

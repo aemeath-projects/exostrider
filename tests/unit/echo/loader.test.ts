@@ -235,6 +235,50 @@ describe('EchoLoader', () => {
     }
   })
 
+  it('readdir 失败且错误码为 ENOTDIR 时静默跳过（不记录 warn）', async () => {
+    const tmpDir = await createTmpDir()
+    const warnings: string[] = []
+    const mockLogger = {
+      debug: () => {},
+      info: () => {},
+      warn: (msg: string) => {
+        warnings.push(msg)
+      },
+      error: () => {},
+    }
+
+    const subDir = path.join(tmpDir, 'silent-dir')
+    await fs.mkdir(subDir)
+    // 写入一个文件让 scanDir 先进入子目录扫描
+    await fs.writeFile(path.join(subDir, 'dummy.js'), 'export const x = 1;\n')
+
+    // spy readdir，对 silent-dir 抛 ENOTDIR（目录被替换为文件的典型场景）
+    const origReaddir = fs.readdir
+    const readdirSpy = vi.spyOn(fs, 'readdir' as any).mockImplementation(((
+      dirPath: unknown,
+      options?: unknown,
+    ) => {
+      if (typeof dirPath === 'string' && dirPath.endsWith('silent-dir')) {
+        const err = new Error('ENOTDIR: not a directory') as NodeJS.ErrnoException
+        err.code = 'ENOTDIR'
+        throw err
+      }
+      const opts = options as { withFileTypes?: boolean } | undefined
+      return origReaddir(dirPath as any, opts as any)
+    }) as any)
+
+    const config: EchoConfig = { echoes: { handler: { dir: tmpDir } } }
+    const loader = new EchoLoader(config, '/', { logger: mockLogger })
+
+    try {
+      await loader.discoverByType('handler')
+      // ENOTDIR 属可预期的缺失（目录已被替换等），静默跳过、不记录 warn
+      expect(warnings.some((w) => w.includes('读取目录失败'))).toBe(false)
+    } finally {
+      readdirSpy.mockRestore()
+    }
+  })
+
   it('相对路径 dir 被正确解析为绝对路径', async () => {
     const tmpDir = await createTmpDir()
     const relDir = path.basename(tmpDir)

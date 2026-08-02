@@ -325,4 +325,19 @@ describe('@Service', () => {
     expect(entry.startupMethod).toBe('start')
     expect(entry.shutdownMethod).toBe('stop')
   })
+
+  it('context.metadata 不可用时抛出 Error（降级 polyfill 环境的防御性检查）', () => {
+    class NoMetadataSvc {}
+    const ctx = {
+      name: 'NoMetadataSvc',
+      kind: 'class' as const,
+      metadata: undefined,
+      addInitializer: () => {},
+    } as unknown as ClassDecoratorContext
+
+    // TC39 规范保证 metadata 非空，但在降级 polyfill 环境中可能缺失——装饰器应显式报错
+    expect(() => Service({ name: 'no_metadata_service' })(NoMetadataSvc, ctx)).toThrow(
+      '@Service: Symbol.metadata 不可用',
+    )
+  })
 })

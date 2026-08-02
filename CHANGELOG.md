@@ -2,6 +2,24 @@
 
 所有版本变更记录
 
+## [1.2.1](https://github.com/aemeath-projects/exostrider/compare/v1.2.0...v1.2.1) (2026-08-02)
+
+### 新功能
+
+* **dispatch:** reply 返回平台结果并同步会话状态外置文档 ([823ab5d](https://github.com/aemeath-projects/exostrider/commit/823ab5d84500ed6e6041aec1785823308114b352))
+* **session:** 会话状态外置到 SessionStore 并新增多候选分发支持 ([e0183ac](https://github.com/aemeath-projects/exostrider/commit/e0183ac1a667753c78f9cc5a9043d55f64775e5e))
+
+### Bug 修复
+
+* **logger:** 修复 multistream 子 stream 未指定 level 导致 debug/trace 日志被过滤 ([0df42c6](https://github.com/aemeath-projects/exostrider/commit/0df42c6edc6e8378736cfeadfa6dde242b418002))
+
+### 重构
+
+* **dispatch:** 移除未使用的模糊匹配工具模块 ([273b8cc](https://github.com/aemeath-projects/exostrider/commit/273b8cc53e64a70520099a4fee81de72657686a9))
+
+### 文档
+
+* **config:** 在项目文档中补充 config 模块说明 ([d60b9ae](https://github.com/aemeath-projects/exostrider/commit/d60b9ae77f62fae693bbffe4320c9d5769da8f0f))
 ## [1.2.0](https://github.com/aemeath-projects/exostrider/compare/v1.1.13...v1.2.0) (2026-07-31)
 
 ### 新功能

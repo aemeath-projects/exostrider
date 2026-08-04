@@ -2,7 +2,7 @@
  * dispatch 模块统一导出入口。
  */
 
-export { Context } from './context'
+export { Context, COMMAND_TAKE_KEY } from './context'
 export type { ContextConfig } from './context'
 export { Permission, MessageScope } from './constants'
 export type { PermissionLevel, MessageScopeValue } from './constants'

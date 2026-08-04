@@ -4,6 +4,12 @@ import { getOrCreateMethodEntry } from './utils'
 
 export interface OnCommandOptions {
   aliases?: string[]
+  /**
+   * 命令解析参数截断（parse(rule, { take }) 的 take）：触发词后的参数只取前 N 个独立
+   * token，其余合并为单个 rest token。主命令与别名共享同一值。
+   * 取值须为非负整数（`parse` 内部 `take >= 0` 语义）；装饰器层不强制校验。
+   */
+  readonly take?: number
 }
 
 /** key-value 事件匹配配置 */
@@ -14,7 +20,11 @@ export function OnCommand(cmd: string, opts?: OnCommandOptions) {
   return function (_target: (...args: unknown[]) => unknown, context: ClassMethodDecoratorContext) {
     const entry = getOrCreateMethodEntry(context)
     entry.mappingType = 'command'
-    entry.trigger = { cmd, aliases: opts?.aliases ? new Set(opts.aliases) : undefined }
+    entry.trigger = {
+      cmd,
+      aliases: opts?.aliases ? new Set(opts.aliases) : undefined,
+      take: opts?.take,
+    }
   }
 }
 

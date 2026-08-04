@@ -18,6 +18,12 @@ export interface ContextConfig<TEvent, TApis> {
 }
 
 /**
+ * ctx.attributes 中命令解析 take 的 key：CommandHandlerMapping 命中命令时经 apply 写入，
+ * 宿主 Context 子类的 ctx.command 懒解析消费（如 OneBotContext）。无 take 命令不写入。
+ */
+export const COMMAND_TAKE_KEY = 'command_take'
+
+/**
  * 事件处理上下文 —— 传递给拦截器和处理器。
  *
  * 包含：

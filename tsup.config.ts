@@ -11,6 +11,7 @@ export default defineConfig({
     'src/logger/index.ts',
     'src/config/index.ts',
     'src/pool/index.ts',
+    'src/message/index.ts',
   ],
   outDir: 'dist',
   format: 'esm',

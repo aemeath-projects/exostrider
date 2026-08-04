@@ -106,13 +106,17 @@ bootstrap 流程：
 - 辅助 API：`EnvConfigError`（统一异常）、`resetEnvConfigCache()`（仅测试用）、`validateRegisteredEnvConfigs()`（组合根启动期一次性 fail-fast 校验全部已注册 namespace）。
 - **不走门面类与 DI**：配置加载后即不可变、无生命周期，直接 import 访问器即可；`Exostrider` 门面类不组装 Config，Config 不参与 bootstrap 流程。
 
+### Message（独立工具模块）
+
+**Message** (`src/message/`) — 平台无关的消息视图与命令解析：`MessageSegment` 结构类型（宿主判别联合段结构兼容，data 按约定名 text/qq/file/name/id 索引）、`Token`/`HeadRule`/`MessageView`/`Parsed` 类型、`head.prefix(p)`（**前缀必传**，框架不持有宿主配置）与 `head.word(trigger)` 两套词法规则、`parse(rule, { take })` 截断、`args.enums`/`textValues` 参数投影、`normalizeText`（唯一文本语义）、`resolveEnum`。零第三方依赖，纯 TS。`@OnCommand` 的 `take` 选项（`OnCommandOptions.take`，主命令与别名共享）经 `CommandHandlerMapping.getAllMatched` 的 apply 钩子写入 `ctx.attributes[COMMAND_TAKE_KEY]`，宿主 `ctx.command` 懒解析消费——路由层匹配保持纯文本，take 只影响参数形态。**不走门面类与 DI**，直接 import 访问器。
+
 ### 重要约定
 
 - **Node.js 版本**：引擎要求 `>=24.17.0`（原生支持 TC39 装饰器元数据 `Symbol.metadata`）。
 - **ESM only**：`moduleResolution: bundler`，`src/` 内部导入路径**禁止**使用 `.js` 后缀（直接写 `'./foo'` 即可）。
 - **TC39 Stage 3 装饰器**：使用 `ClassMethodDecoratorContext`/`ClassDecoratorContext`，不是旧版 TypeScript 装饰器。
 - **全局单例隔离**：`Exostrider` 设计为进程单实例。隔离测试时，每次测试前必须调用 `handlerRegistry.clear()`。
-- **包导出路径**：`@aemeath-projects/exostrider`（主入口）、`/echo`、`/lifecycle`、`/dispatch`、`/session`、`/logger`、`/config`、`/pool`、`/types`，均独立导出以支持 tree-shaking。
+- **包导出路径**：`@aemeath-projects/exostrider`（主入口）、`/echo`、`/lifecycle`、`/dispatch`、`/session`、`/logger`、`/config`、`/pool`、`/message`、`/types`，均独立导出以支持 tree-shaking。
 
 ### 测试目录
 

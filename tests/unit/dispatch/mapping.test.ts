@@ -10,6 +10,7 @@ import {
   FullMatchHandlerMapping,
   EventTypeHandlerMapping,
   CompositeHandlerMapping,
+  COMMAND_TAKE_KEY,
 } from '../../../src/dispatch'
 import type { HandlerMethod } from '../../../src/dispatch'
 
@@ -147,6 +148,71 @@ describe('CommandHandlerMapping', () => {
     mapping.register(first)
     mapping.register(second)
     expect(mapping.getHandler(makeCtx('/echo'))?.handlerName).toBe('first')
+  })
+
+  describe('getAllMatched（take 传播）', () => {
+    it('命中命令时返回携带候选的数组', () => {
+      const handler = makeHandler({
+        mappingType: 'command',
+        trigger: { cmd: 'echo', aliases: undefined },
+      })
+      mapping.register(handler)
+      const matched = mapping.getAllMatched(makeCtx('/echo hello'))
+      expect(matched).toHaveLength(1)
+      expect(matched[0].handler).toBe(handler)
+    })
+
+    it('未命中命令或仅前缀时返回空数组', () => {
+      const handler = makeHandler({ mappingType: 'command', trigger: { cmd: 'echo' } })
+      mapping.register(handler)
+      expect(mapping.getAllMatched(makeCtx('/help'))).toHaveLength(0)
+      expect(mapping.getAllMatched(makeCtx('/'))).toHaveLength(0)
+      expect(mapping.getAllMatched(makeCtx(undefined))).toHaveLength(0)
+    })
+
+    it('命令声明 take 时，apply 把 take 写入 ctx.attributes', () => {
+      const handler = makeHandler({
+        mappingType: 'command',
+        trigger: { cmd: '反馈', aliases: undefined, take: 0 },
+      })
+      mapping.register(handler)
+      const ctx = makeCtx('/反馈 正文')
+      const matched = mapping.getAllMatched(ctx)
+      expect(matched).toHaveLength(1)
+      matched[0].apply?.(ctx)
+      expect(ctx.getAttribute(COMMAND_TAKE_KEY)).toBe(0)
+    })
+
+    it('别名触发时写入同一 take（主命令与别名共享）', () => {
+      const handler = makeHandler({
+        mappingType: 'command',
+        trigger: { cmd: '反馈', aliases: new Set(['feedback']), take: 0 },
+      })
+      mapping.register(handler)
+      const ctx = makeCtx('/feedback 正文')
+      const matched = mapping.getAllMatched(ctx)
+      expect(matched).toHaveLength(1)
+      matched[0].apply?.(ctx)
+      expect(ctx.getAttribute(COMMAND_TAKE_KEY)).toBe(0)
+    })
+
+    it('命令未声明 take 时不写 attribute', () => {
+      const handler = makeHandler({ mappingType: 'command', trigger: { cmd: 'echo' } })
+      mapping.register(handler)
+      const ctx = makeCtx('/echo hi')
+      const matched = mapping.getAllMatched(ctx)
+      expect(matched).toHaveLength(1)
+      matched[0].apply?.(ctx)
+      expect(ctx.getAttribute(COMMAND_TAKE_KEY)).toBeUndefined()
+    })
+
+    it('匹配阶段不写 take，需显式 apply（副作用延迟，被 scope 拒绝不污染）', () => {
+      const handler = makeHandler({ mappingType: 'command', trigger: { cmd: '反馈', take: 0 } })
+      mapping.register(handler)
+      const ctx = makeCtx('/反馈 x')
+      mapping.getAllMatched(ctx)
+      expect(ctx.getAttribute(COMMAND_TAKE_KEY)).toBeUndefined()
+    })
   })
 })
 

@@ -5,7 +5,7 @@
  * 具体事件类型由泛型参数 TEvent 决定。
  */
 
-import type { Context } from './context'
+import { COMMAND_TAKE_KEY, type Context } from './context'
 import type { InterceptorEntry, BotCapability } from './decorators'
 
 /** 处理器方法类型 */
@@ -94,12 +94,42 @@ export class CommandHandlerMapping<TEvent = unknown, TApis = unknown> implements
     }
   }
 
-  getHandler(ctx: Context<TEvent, TApis>): HandlerMethod | undefined {
+  /** 纯文本前缀匹配命中的 handler（getHandler 与 getAllMatched 共用同一匹配算法）。 */
+  private _match(ctx: Context<TEvent, TApis>): HandlerMethod | undefined {
     const text = ctx.getText()
     if (!text?.startsWith(this._prefix)) return undefined
     const afterPrefix = text.slice(this._prefix.length)
     const cmdName = afterPrefix.split(/\s/u)[0]
     return this._handlers.get(cmdName)
+  }
+
+  getHandler(ctx: Context<TEvent, TApis>): HandlerMethod | undefined {
+    return this._match(ctx)
+  }
+
+  /**
+   * 返回匹配命令的候选（0 或 1 个），携带 apply 钩子。
+   *
+   * 命令声明 take 时，apply 把 take 写入 ctx.attributes[COMMAND_TAKE_KEY]——
+   * 副作用延迟到 dispatcher 确定执行该候选前（被 scope 过滤拒绝的候选不写），
+   * 与 RegexHandlerMapping.getAllMatched 写 ctx.regexMatch 同构。
+   * 命令名匹配算法保持纯文本，take 只影响消费层参数形态。
+   */
+  getAllMatched(ctx: Context<TEvent, TApis>): readonly MatchedHandler<TEvent, TApis>[] {
+    const handler = this._match(ctx)
+    if (handler === undefined) return []
+    const take = handler.trigger.take
+    return [
+      {
+        handler,
+        apply:
+          typeof take === 'number'
+            ? (c) => {
+                c.setAttribute(COMMAND_TAKE_KEY, take)
+              }
+            : undefined,
+      },
+    ]
   }
 
   /** 已注册的命令数量。 */

@@ -2,6 +2,11 @@
 
 所有版本变更记录
 
+## [1.3.0](https://github.com/aemeath-projects/exostrider/compare/v1.2.1...v1.3.0) (2026-08-04)
+
+### 新功能
+
+* **message:** 新增平台无关消息视图与命令解析独立模块 ([a467600](https://github.com/aemeath-projects/exostrider/commit/a467600726e059fbd99a0475eaa15b75970599a2))
 ## [1.2.1](https://github.com/aemeath-projects/exostrider/compare/v1.2.0...v1.2.1) (2026-08-02)
 
 ### 新功能
